@@ -362,7 +362,7 @@
             <div class="account-card">
                 <div class="account-row">
                     <span class="account-label">Bank name</span>
-                    <span class="account-value"><span>Dutch-Bangla Bank PLC</span><button type="button" class="copy-button" onclick="copyText('Al-Arafah Islami Bank PLC', this)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button></span>
+                    <span class="account-value"><span>Dutch-Bangla Bank PLC</span><button type="button" class="copy-button" onclick="copyText('Dutch-Bangla Bank PLC', this)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button></span>
                 </div>
                 <?php if ($account_name !== ''): ?>
                 <div class="account-row">
