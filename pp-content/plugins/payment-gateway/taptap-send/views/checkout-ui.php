@@ -13,6 +13,9 @@
     $payment_link = pp_get_paymentlink($payment_id);
     $account_name = $settings['account_name'] ?? '';
     $account_number = $settings['account_number'] ?? '';
+    $bank_name = $settings['bank_name'] ?? '';
+    $branch_name = $settings['branch_name'] ?? '';
+    $routing_number = $settings['routing_number'] ?? '';
     $currency_symbols = ['BDT' => '৳', 'USD' => '$', 'EUR' => '€', 'GBP' => '£', 'INR' => '₹', 'PKR' => '₨', 'AED' => 'د.إ', 'SAR' => '﷼', 'CAD' => 'C$', 'AUD' => 'A$', 'JPY' => '¥', 'CNY' => '¥'];
     $currency_symbol = $currency_symbols[strtoupper($settings['currency'] ?? '')] ?? ($settings['currency'] ?? '');
     $amount = number_format($transaction_amount, 2).' '.$currency_symbol;
@@ -358,21 +361,43 @@
         <section class="card main">
             <div class="content">
             <div class="section-heading">
-                <h2>Taptap Send payment details</h2>
+                <h2>Bank account details</h2>
             </div>
             <div class="account-card">
                 <div class="account-row">
                     <span class="account-label">Amount</span>
                     <span class="account-value"><span><?php echo htmlspecialchars($amount, ENT_QUOTES, 'UTF-8'); ?></span><button type="button" class="copy-button" onclick="copyText(<?php echo htmlspecialchars(json_encode($formatted_amount), ENT_QUOTES, 'UTF-8'); ?>, this)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button></span>
                 </div>
+                <?php if ($bank_name !== ''): ?>
+                <div class="account-row">
+                    <span class="account-label">Bank name</span>
+                    <span class="account-value"><span><?php echo htmlspecialchars($bank_name, ENT_QUOTES, 'UTF-8'); ?></span><button type="button" class="copy-button" onclick="copyText(<?php echo htmlspecialchars(json_encode($bank_name), ENT_QUOTES, 'UTF-8'); ?>, this)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button></span>
+                </div>
+                <?php endif; ?>
+                <?php if ($account_name !== ''): ?>
                 <div class="account-row">
                     <span class="account-label">Account name</span>
                     <span class="account-value"><span><?php echo htmlspecialchars($account_name, ENT_QUOTES, 'UTF-8'); ?></span><button type="button" class="copy-button" onclick="copyText(<?php echo htmlspecialchars(json_encode($account_name), ENT_QUOTES, 'UTF-8'); ?>, this)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button></span>
                 </div>
+                <?php endif; ?>
+                <?php if ($account_number !== ''): ?>
                 <div class="account-row">
                     <span class="account-label">Account number</span>
                     <span class="account-value"><span><?php echo htmlspecialchars($account_number, ENT_QUOTES, 'UTF-8'); ?></span><button type="button" class="copy-button" onclick="copyText(<?php echo htmlspecialchars(json_encode($account_number), ENT_QUOTES, 'UTF-8'); ?>, this)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button></span>
                 </div>
+                <?php endif; ?>
+                <?php if ($branch_name !== ''): ?>
+                <div class="account-row">
+                    <span class="account-label">Branch name</span>
+                    <span class="account-value"><span><?php echo htmlspecialchars($branch_name, ENT_QUOTES, 'UTF-8'); ?></span><button type="button" class="copy-button" onclick="copyText(<?php echo htmlspecialchars(json_encode($branch_name), ENT_QUOTES, 'UTF-8'); ?>, this)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button></span>
+                </div>
+                <?php endif; ?>
+                <?php if ($routing_number !== ''): ?>
+                <div class="account-row">
+                    <span class="account-label">Routing number</span>
+                    <span class="account-value"><span><?php echo htmlspecialchars($routing_number, ENT_QUOTES, 'UTF-8'); ?></span><button type="button" class="copy-button" onclick="copyText(<?php echo htmlspecialchars(json_encode($routing_number), ENT_QUOTES, 'UTF-8'); ?>, this)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg></button></span>
+                </div>
+                <?php endif; ?>
             </div>
 
             <div class="upload-section">
