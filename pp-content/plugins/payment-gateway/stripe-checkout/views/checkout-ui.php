@@ -471,22 +471,42 @@
                         }else{
                             \Stripe\Stripe::setApiKey($settings['stripe_secret_key']);
                             
-                            $session_id = $_GET['session_id'];
+                            $session_id = $_GET['session_id'] ?? '';
                             
                             if ($session_id && preg_match('/^cs_(test|live)_[A-Za-z0-9]+$/', $session_id)) {
-                                $session = \Stripe\Checkout\Session::retrieve($session_id);
-                                $payment_intent = \Stripe\PaymentIntent::retrieve($session->payment_intent);
+                                $payment_intent = null;
+                                try {
+                                    $session = \Stripe\Checkout\Session::retrieve($session_id);
+                                    $payment_intent = \Stripe\PaymentIntent::retrieve($session->payment_intent);
+                                } catch (\Stripe\Exception\ApiErrorException $e) {
+                                    // Key revoked, Stripe unreachable: the webhook still records it.
+                                    error_log('Stripe return could not be checked: ' . $e->getMessage());
+                                }
                             
-                                if ($payment_intent->status === 'succeeded' && (string) ($session->client_reference_id ?? '') === (string) $payment_id) {
+                                if ($payment_intent === null) {
+                   ?>
+                                    <div class="alert alert-warning" role="alert">
+                                      We could not confirm this payment with Stripe. Please refresh this page in a moment and do not pay again. If it stays unconfirmed, contact support.
+                                    </div>
+                   <?php
+                                } elseif ($payment_intent->status === 'succeeded' && (string) ($session->client_reference_id ?? '') === (string) $payment_id) {
                                     $charge = $payment_intent->charges->data[0] ?? null;
                         
                                     $trxID = $charge ? $charge->id : $payment_intent->id;
-                                    $payerAccount = $session->customer_email ?? ($charge->billing_details->email ?? 'Unknown');
+                                    // Checkout keeps the address the customer typed at customer_details;
+                                    // customer_email only echoes what the merchant sent, and we send none.
+                                    $payerAccount = $charge->billing_details->email ?? ($session->customer_details->email ?? 'Unknown');
                                 
                                     $check_transactionid = pp_check_transaction_exits($trxID);
                                     if($check_transactionid['status'] == false){
                                         if(pp_set_transaction_byid($payment_id, $plugin_slug, $plugin_info['plugin_name'], $payerAccount, $trxID, 'completed')){
                                             echo '<script>location.href="'.pp_get_paymentlink($payment_id).'";</script>';
+                                        }else{
+                                            // The webhook can record the same payment a moment before this page does.
+                                            $settled = pp_get_transation($payment_id);
+                                            if(in_array($settled['response'][0]['transaction_status'] ?? '', ['completed', 'refunded'], true)){
+                                                echo '<script>location.href="'.pp_get_paymentlink($payment_id).'";</script>';
+                                            }
                                         }
                                     }else{
                    ?>
@@ -515,28 +535,49 @@
                         
                         $separator = (strpos(getCurrentUrl(), '?') !== false) ? '&' : '?';
                         
-                        $amount_in_cents = intval(round($transaction_amount * 100));
+                        // The payable currency: the gateway's own currency, or the transaction's
+                        // when it is accepted directly. It is already converted above when the
+                        // gateway allows conversion, so Stripe must charge exactly this.
+                        $payable_currency = pp_normalize_currency_code($settings['currency'] ?? '');
+                        if ($payable_currency === '') {
+                            $payable_currency = pp_normalize_currency_code($transaction_details['response'][0]['transaction_currency'] ?? '');
+                        }
+                        $amount_in_minor = (int) round($transaction_amount * stripe_checkout_minor_units($payable_currency));
                         
-                        $checkout_session = \Stripe\Checkout\Session::create([
-                            'payment_method_types' => ['card'],
-                            'line_items' => [[
-                                'price_data' => [
-                                    'currency' => 'usd',
-                                    'unit_amount' => $amount_in_cents, // e.g., $500 => 50000
-                                    'product_data' => [
-                                        'name' => 'Product',
+                        $checkout_session = null;
+                        try {
+                            $checkout_session = \Stripe\Checkout\Session::create([
+                                'payment_method_types' => ['card'],
+                                'line_items' => [[
+                                    'price_data' => [
+                                        'currency' => strtolower($payable_currency),
+                                        'unit_amount' => $amount_in_minor,
+                                        'product_data' => [
+                                            'name' => 'Product',
+                                        ],
                                     ],
-                                ],
-                                'quantity' => 1,
-                            ]],
-                            'mode' => 'payment',
-                            'client_reference_id' => $payment_id,
-                            'success_url' => getCurrentUrl() . $separator . "status=success&session_id={CHECKOUT_SESSION_ID}",
-                            'cancel_url' => getCurrentUrl() . $separator . "status=cancel",
-                        ]);
+                                    'quantity' => 1,
+                                ]],
+                                'mode' => 'payment',
+                                'client_reference_id' => $payment_id,
+                                'success_url' => getCurrentUrl() . $separator . "status=success&session_id={CHECKOUT_SESSION_ID}",
+                                'cancel_url' => getCurrentUrl() . $separator . "status=cancel",
+                            ]);
+                        } catch (\Stripe\Exception\ApiErrorException $e) {
+                            // A currency Stripe cannot charge, a wrong key or an outage ends up
+                            // here; the customer gets a way out instead of a blank page.
+                            error_log('Stripe checkout could not start: ' . $e->getMessage());
+                        }
                         
-                        // Use quotes properly for JavaScript
-                        echo '<script>location.href="' . $checkout_session->url . '"</script>';
+                        if ($checkout_session && !empty($checkout_session->url)) {
+                            echo '<script>location.href="' . $checkout_session->url . '"</script>';
+                        } else {
+                   ?>
+                            <div class="alert alert-danger" role="alert">
+                              Stripe could not start this payment. Please go back and try another payment method.
+                            </div>
+                   <?php
+                        }
                     }
                 ?>
             </div>

@@ -2,6 +2,13 @@
     $plugin_slug = 'stripe-checkout';
     $plugin_info = pp_get_plugin_info($plugin_slug);
     $settings = pp_get_plugin_setting($plugin_slug);
+
+    // Every amount on this screen is in the gateway currency, which the merchant can change.
+    $gateway_currency = pp_normalize_currency_code($settings['currency'] ?? '');
+    if ($gateway_currency === '') {
+        $gateway_currency = 'USD';
+    }
+    $gateway_currency = htmlspecialchars($gateway_currency);
 ?>
 
 <form id="smtpSettingsForm" method="post" action="">
@@ -49,7 +56,7 @@
                   <div class="col-sm-6">
                     <label for="min_amount" class="col-sm-12 col-form-label form-label">Min amount</label>
                     <div class="input-group">
-                        <span class="input-group-text" id="basic-addon1">USD</span>
+                        <span class="input-group-text" id="basic-addon1"><?= $gateway_currency ?></span>
                         <input type="text" class="form-control" name="min_amount" id="min_amount" value="<?= htmlspecialchars($settings['min_amount'] ?? '0') ?>">
                     </div>
                     <div class="text-secondary mt-2"> </div>
@@ -57,7 +64,7 @@
                   <div class="col-sm-6">
                     <label for="max_amount" class="col-sm-12 col-form-label form-label">Max amount</label>
                     <div class="input-group">
-                        <span class="input-group-text" id="basic-addon1">USD</span>
+                        <span class="input-group-text" id="basic-addon1"><?= $gateway_currency ?></span>
                         <input type="text" class="form-control" name="max_amount" id="max_amount" value="<?= htmlspecialchars($settings['max_amount'] ?? '0') ?>">
                     </div>
                     <div class="text-secondary mt-2"> </div>
@@ -68,7 +75,7 @@
                   <div class="col-sm-6">
                     <label for="fixed_charge" class="col-sm-12 col-form-label form-label">Fixed charge</label>
                     <div class="input-group">
-                        <span class="input-group-text" id="basic-addon1">USD</span>
+                        <span class="input-group-text" id="basic-addon1"><?= $gateway_currency ?></span>
                         <input type="text" class="form-control" name="fixed_charge" id="fixed_charge" value="<?= htmlspecialchars($settings['fixed_charge'] ?? '0') ?>">
                     </div>
                     <div class="text-secondary mt-2"> </div>
@@ -77,7 +84,7 @@
                   <div class="col-sm-6">
                     <label for="percent_charge" class="col-sm-12 col-form-label form-label">Percent charge</label>
                     <div class="input-group">
-                        <span class="input-group-text" id="basic-addon1">USD</span>
+                        <span class="input-group-text" id="basic-addon1">%</span>
                         <input type="text" class="form-control" name="percent_charge" id="percent_charge" value="<?= htmlspecialchars($settings['percent_charge'] ?? '0') ?>">
                     </div>
                     <div class="text-secondary mt-2"> </div>
@@ -106,9 +113,10 @@
                   <div class="col-sm-6">
                     <label for="currency" class="col-sm-12 col-form-label form-label">Currency</label>
                     <div class="input-group">
-                      <input type="text" class="form-control" name="currency" id="currency" value="USD" readonly>
+                      <input type="text" class="form-control" name="currency" id="currency" value="<?= $gateway_currency ?>" readonly>
                     </div>
                     <div class="text-secondary mt-2"> </div>
+                    <div class="text-secondary mt-2">Stripe can only charge the currencies it supports. Any other currency has to be converted into one of them, or this gateway stays hidden on that checkout.</div>
                   </div>
                 </div>
             </div>
@@ -141,6 +149,39 @@
                   </div>
                   
 
+                </div>
+            </div>
+            <!-- End Body -->
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title h4">Webhook</h2>
+            </div>
+
+            <!-- Body -->
+            <div class="card-body">
+                <p class="text-secondary mb-3">Without this, a payment is only recorded when the customer's browser comes back from Stripe. Closed tabs and dropped connections would leave a paid transaction unpaid here. Add the endpoint below in the Stripe dashboard (Developers &rarr; Webhooks &rarr; Add endpoint), select the two events, then paste the endpoint's signing secret into the field above.</p>
+
+                <div class="row mb-4">
+                  <div class="col-sm-12">
+                    <label for="stripe_webhook_url" class="col-sm-12 col-form-label form-label">Endpoint URL</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="stripe_webhook_url" value="<?= htmlspecialchars(pp_get_site_url() . '/webhook/' . $plugin_slug) ?>" readonly onclick="this.select()">
+                    </div>
+                    <div class="text-secondary mt-2">Click to select the whole URL.</div>
+                  </div>
+                </div>
+
+                <div class="row">
+                  <div class="col-sm-12">
+                    <label class="col-sm-12 col-form-label form-label">Events to send</label>
+                    <div class="text-secondary">
+                      <code>checkout.session.completed</code><br>
+                      <code>checkout.session.async_payment_succeeded</code>
+                    </div>
+                    <div class="text-secondary mt-2">Other events are acknowledged and ignored.</div>
+                  </div>
                 </div>
             </div>
             <!-- End Body -->

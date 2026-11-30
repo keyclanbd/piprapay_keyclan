@@ -35,3 +35,22 @@ function stripe_checkout_checkout_page($payment_id) {
         echo "<div class='alert alert-warning'>Checkout UI not found.</div>";
     }
 }
+
+// Stripe takes the amount in the currency's smallest unit, which is not cents everywhere:
+// these currencies have no minor unit, and a few have three decimal places. A flat *100
+// would overcharge a JPY payment by 100x.
+function stripe_checkout_minor_units($currency) {
+    $currency = strtoupper(trim((string) $currency));
+
+    $zeroDecimal = ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'];
+    if (in_array($currency, $zeroDecimal, true)) {
+        return 1;
+    }
+
+    $threeDecimal = ['BHD', 'JOD', 'KWD', 'OMR', 'TND'];
+    if (in_array($currency, $threeDecimal, true)) {
+        return 1000;
+    }
+
+    return 100;
+}

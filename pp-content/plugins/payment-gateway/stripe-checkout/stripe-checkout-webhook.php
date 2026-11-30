@@ -1,0 +1,131 @@
+<?php
+    if (!defined('pp_allowed_access')) {
+        die('Direct access not allowed');
+    }
+
+    require_once __DIR__ . '/vendor-stripe/autoload.php';
+
+    // Stripe calls this for every Checkout payment, signed with the endpoint's signing
+    // secret. The browser return in checkout-ui.php records a payment the customer watched
+    // finish; this records the ones where the browser never came back (closed tab, dropped
+    // connection, bank app redirect). Both end in pp_set_transaction_byid(), which refuses
+    // a second write, so whichever arrives first wins and the other is a no-op.
+
+    function stripe_checkout_webhook_handle($slug) {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            header('Allow: POST');
+            stripe_checkout_webhook_reply(405, ['error' => 'Method not allowed']);
+        }
+
+        $payload = file_get_contents('php://input');
+        if (!is_string($payload) || $payload === '') {
+            stripe_checkout_webhook_reply(400, ['error' => 'Empty request body']);
+        }
+        // A real event is a few kilobytes; anything huge is not Stripe.
+        if (strlen($payload) > 1048576) {
+            stripe_checkout_webhook_reply(413, ['error' => 'Request body too large']);
+        }
+
+        $signature = (string) ($_SERVER['HTTP_STRIPE_SIGNATURE'] ?? '');
+        if ($signature === '') {
+            stripe_checkout_webhook_reply(400, ['error' => 'Missing Stripe-Signature header']);
+        }
+
+        $result = stripe_checkout_webhook_process($slug, $payload, $signature);
+        stripe_checkout_webhook_reply((int) $result['code'], (array) $result['body']);
+    }
+
+    function stripe_checkout_webhook_reply($code, array $body) {
+        http_response_code($code);
+        header('Content-Type: application/json');
+        echo json_encode($body);
+        exit;
+    }
+
+    // Everything after the request plumbing, so it can be exercised without a web server.
+    // Returns ['code' => int, 'body' => array] instead of replying, and never exits.
+    function stripe_checkout_webhook_process($slug, $payload, $signature) {
+        $settings = pp_get_plugin_setting($slug, false);
+        $secret = is_array($settings) ? trim((string) ($settings['stripe_webhook_secret'] ?? '')) : '';
+        if ($secret === '') {
+            // Nothing can be trusted without it. 400 stops Stripe retrying for days.
+            return ['code' => 400, 'body' => ['error' => 'No webhook secret is saved for this gateway']];
+        }
+
+        try {
+            $event = \Stripe\Webhook::constructEvent($payload, $signature, $secret, 300);
+        } catch (\Stripe\Exception\SignatureVerificationException $e) {
+            return ['code' => 400, 'body' => ['error' => 'Signature verification failed']];
+        } catch (\Stripe\Exception\UnexpectedValueException $e) {
+            return ['code' => 400, 'body' => ['error' => 'Invalid event payload']];
+        }
+
+        $type = (string) ($event->type ?? '');
+        $handledTypes = ['checkout.session.completed', 'checkout.session.async_payment_succeeded'];
+        if (!in_array($type, $handledTypes, true)) {
+            // Acknowledge everything else so Stripe does not resend events we ignore.
+            return ['code' => 200, 'body' => ['received' => true, 'ignored' => $type]];
+        }
+
+        // Parsed by the SDK against the "object" field, so this is a Checkout Session.
+        $session = $event->data->object ?? null;
+        if (!is_object($session)) {
+            return ['code' => 200, 'body' => ['received' => true, 'ignored' => 'no-session']];
+        }
+
+        return stripe_checkout_webhook_complete($slug, $session);
+    }
+
+    function stripe_checkout_webhook_complete($slug, $session) {
+        // Set by this app when the session was created, so it names the transaction and
+        // cannot be pointed at someone else's checkout.
+        $paymentId = (string) ($session->client_reference_id ?? '');
+        if (!preg_match('/^[a-f0-9]{32}$/i', $paymentId)) {
+            return ['code' => 200, 'body' => ['received' => true, 'ignored' => 'not-a-checkout-payment']];
+        }
+
+        $transaction = pp_get_transation($paymentId);
+        if (($transaction['status'] ?? false) !== true) {
+            return ['code' => 200, 'body' => ['received' => true, 'ignored' => 'unknown-payment']];
+        }
+
+        $current = (string) ($transaction['response'][0]['transaction_status'] ?? '');
+        if (in_array($current, ['completed', 'refunded'], true)) {
+            // The normal answer to a second delivery of the same event.
+            return ['code' => 200, 'body' => ['received' => true, 'status' => $current]];
+        }
+
+        if ((string) ($session->payment_status ?? '') !== 'paid') {
+            // Async methods fire "completed" before the money arrives; the
+            // async_payment_succeeded event that follows is the one that counts.
+            return ['code' => 200, 'body' => ['received' => true, 'status' => 'not-paid']];
+        }
+
+        // The same id the browser return stores, so both paths agree on the reference.
+        // payment_status is Stripe's own word, covered by the signature we just checked,
+        // so this endpoint never needs the secret key and keeps working if that key is
+        // rotated or temporarily rejected.
+        $intentId = (string) ($session->payment_intent ?? '');
+        if (!preg_match('/^pi_[A-Za-z0-9]+$/', $intentId)) {
+            return ['code' => 200, 'body' => ['received' => true, 'status' => 'no-payment-intent']];
+        }
+
+        $pluginInfo = pp_get_plugin_info($slug);
+        $paymentMethod = (string) ($pluginInfo['plugin_name'] ?? 'Stripe Checkout');
+        // Checkout stores the address the customer actually typed on the hosted page.
+        $payer = trim((string) ($session->customer_details->email ?? ''));
+        if ($payer === '') {
+            $payer = 'Unknown';
+        }
+
+        pp_set_transaction_byid($paymentId, $slug, $paymentMethod, $payer, $intentId, 'completed');
+
+        $after = pp_get_transation($paymentId);
+        $status = (string) ($after['response'][0]['transaction_status'] ?? '');
+        if (in_array($status, ['completed', 'refunded'], true)) {
+            return ['code' => 200, 'body' => ['received' => true, 'status' => 'completed']];
+        }
+
+        // Still open: the write lost a race or failed, and a retry can still fix it.
+        return ['code' => 500, 'body' => ['error' => 'The payment could not be recorded']];
+    }
