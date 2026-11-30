@@ -150,6 +150,11 @@
                   
 
                 </div>
+                <div class="row">
+                  <div class="col-sm-12">
+                    <div class="text-secondary">Payment methods (card, UPI, wallets) are not chosen here. Stripe shows whichever methods are enabled in your Stripe dashboard for the currency being charged, so turn them on there.</div>
+                  </div>
+                </div>
             </div>
             <!-- End Body -->
           </div>

@@ -489,6 +489,15 @@
                                       We could not confirm this payment with Stripe. Please refresh this page in a moment and do not pay again. If it stays unconfirmed, contact support.
                                     </div>
                    <?php
+                                } elseif ((string) ($payment_intent->status ?? '') === 'processing' && (string) ($session->client_reference_id ?? '') === (string) $payment_id) {
+                                    // UPI and other bank redirects settle after the customer is sent
+                                    // back, so the webhook records them a moment later. Calling this
+                                    // a cancellation would invite the customer to pay twice.
+                   ?>
+                                    <div class="alert alert-info" role="alert">
+                                      Your payment is being processed. UPI and other bank payments can take a moment to confirm. Refresh this page shortly. Please do not pay again.
+                                    </div>
+                   <?php
                                 } elseif ($payment_intent->status === 'succeeded' && (string) ($session->client_reference_id ?? '') === (string) $payment_id) {
                                     $charge = $payment_intent->charges->data[0] ?? null;
                         
@@ -547,7 +556,10 @@
                         $checkout_session = null;
                         try {
                             $checkout_session = \Stripe\Checkout\Session::create([
-                                'payment_method_types' => ['card'],
+                                // payment_method_types is left out on purpose: naming methods here
+                                // replaces the dashboard settings, so ['card'] hid UPI, wallets and
+                                // everything else the merchant enabled. Without it Checkout offers
+                                // whatever the dashboard allows for this currency and customer.
                                 'line_items' => [[
                                     'price_data' => [
                                         'currency' => strtolower($payable_currency),
