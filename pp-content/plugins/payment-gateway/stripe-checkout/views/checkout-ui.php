@@ -3,13 +3,11 @@
 
     $transaction_details = pp_get_transation($payment_id);
     $setting = pp_get_settings();
-    $faq_list = pp_get_faq();
-    $support_links = pp_get_support_links();
 
     $plugin_slug = 'stripe-checkout';
     $plugin_info = pp_get_plugin_info($plugin_slug);
     $settings = pp_get_plugin_setting($plugin_slug);
-    
+
     $transaction_amount = convertToDefault($transaction_details['response'][0]['transaction_amount'], $transaction_details['response'][0]['transaction_currency'], $settings['currency']);
     $transaction_fee = safeNumber($settings['fixed_charge']) + ($transaction_amount * (safeNumber($settings['percent_charge']) / 100));
     $transaction_amount = $transaction_amount+$transaction_fee;
@@ -79,554 +77,209 @@
             exit;
         }
 
-        $stripe_start_error = 'Stripe could not start this payment. Please go back and try another payment method.';
+        $stripe_start_error = 'Stripe did not accept this payment. Please go back and try another payment method.';
     }
-?>
 
+    // ---- The one card this page can show -----------------------------------------
+    // Stripe is a redirect gateway, so a customer only lands here when the payment did not
+    // start, was cancelled, or is still settling. Anything that succeeds leaves for the
+    // receipt straight away, which is why there is no "processing" markup to flash through.
+    $retry_url = pp_get_paymentlink($payment_id);
+    $amount_text = number_format($transaction_amount, 2) . ' ' . $settings['currency'];
+
+    // ?status[]=x would be an array, and only a plain string means anything here.
+    $status_param = (isset($_GET['status']) && is_string($_GET['status'])) ? $_GET['status'] : null;
+
+    $status = [
+        'tone'     => 'pending',
+        'icon'     => 'fa-circle-info',
+        'headline' => 'Payment Status',
+        'sub'      => '',
+        'action'   => ['label' => 'Back to payment page', 'icon' => 'fa-arrow-left', 'url' => $retry_url],
+    ];
+
+    if ($stripe_start_error !== '') {
+        $status = [
+            'tone'     => 'failed',
+            'icon'     => 'fa-triangle-exclamation',
+            'headline' => 'Payment Could Not Start',
+            'sub'      => $stripe_start_error,
+            'action'   => ['label' => 'Back to payment page', 'icon' => 'fa-arrow-left', 'url' => $retry_url],
+        ];
+    } elseif ($status_param !== null) {
+        if ($status_param === 'cancel') {
+            $status = [
+                'tone'     => 'pending',
+                'icon'     => 'fa-ban',
+                'headline' => 'Payment Cancelled',
+                'sub'      => 'You have not been charged. Go back and choose another payment method.',
+                'action'   => ['label' => 'Choose another method', 'icon' => 'fa-rotate-left', 'url' => $retry_url],
+            ];
+        } else {
+            \Stripe\Stripe::setApiKey($settings['stripe_secret_key']);
+
+            $session_id = (isset($_GET['session_id']) && is_string($_GET['session_id'])) ? $_GET['session_id'] : '';
+            $session = null;
+            $payment_intent = null;
+
+            if ($session_id !== '' && preg_match('/^cs_(test|live)_[A-Za-z0-9]+$/', $session_id)) {
+                try {
+                    $session = \Stripe\Checkout\Session::retrieve($session_id);
+                    $payment_intent = \Stripe\PaymentIntent::retrieve($session->payment_intent);
+                } catch (\Stripe\Exception\ApiErrorException $e) {
+                    // Key revoked, Stripe unreachable: the webhook still records it.
+                    error_log('Stripe return could not be checked: ' . $e->getMessage());
+                }
+            }
+
+            $is_our_payment = $session && (string) ($session->client_reference_id ?? '') === (string) $payment_id;
+            $intent_status = (string) ($payment_intent->status ?? '');
+
+            if ($payment_intent === null) {
+                $status = [
+                    'tone'     => 'pending',
+                    'icon'     => 'fa-circle-question',
+                    'headline' => 'Still Confirming',
+                    'sub'      => 'We could not confirm this payment with Stripe yet. If money left your account it will be recorded automatically, so please do not pay again.',
+                    'action'   => ['label' => 'Check status', 'icon' => 'fa-rotate-right', 'url' => getCurrentUrl()],
+                ];
+            } elseif ($is_our_payment && $intent_status === 'processing') {
+                // UPI and other bank redirects settle after the customer is sent back, so the
+                // webhook records them a moment later. Calling this a cancellation would
+                // invite the customer to pay twice.
+                $status = [
+                    'tone'     => 'pending',
+                    'icon'     => 'fa-clock',
+                    'headline' => 'Payment Processing',
+                    'sub'      => 'UPI and other bank payments can take a moment to confirm. Check again shortly, once your bank has approved it.',
+                    'action'   => ['label' => 'Check status', 'icon' => 'fa-rotate-right', 'url' => getCurrentUrl()],
+                ];
+            } elseif ($is_our_payment && $intent_status === 'succeeded') {
+                $charge = $payment_intent->charges->data[0] ?? null;
+
+                $trxID = $charge ? $charge->id : $payment_intent->id;
+                // Checkout keeps the address the customer typed at customer_details;
+                // customer_email only echoes what the merchant sent, and we send none.
+                $payerAccount = $charge->billing_details->email ?? ($session->customer_details->email ?? 'Unknown');
+
+                $check_transactionid = pp_check_transaction_exits($trxID);
+                if (($check_transactionid['status'] ?? false) == false) {
+                    pp_set_transaction_byid($payment_id, $plugin_slug, $plugin_info['plugin_name'], $payerAccount, $trxID, 'completed');
+                }
+
+                // Recorded by this call or by the webhook a moment earlier: either way the
+                // receipt is the right page, and a header redirect leaves nothing to flash.
+                $settled = pp_get_transation($payment_id);
+                $settled_status = (string) ($settled['response'][0]['transaction_status'] ?? '');
+                if (in_array($settled_status, ['completed', 'refunded'], true) && !headers_sent()) {
+                    header('Cache-Control: no-store');
+                    header('Location: ' . $retry_url, true, 302);
+                    exit;
+                }
+
+                $status = [
+                    'tone'     => 'pending',
+                    'icon'     => 'fa-circle-info',
+                    'headline' => 'Payment Received',
+                    'sub'      => 'Stripe confirmed the payment and it is being recorded. Check again in a moment.',
+                    'action'   => ['label' => 'Check status', 'icon' => 'fa-rotate-right', 'url' => getCurrentUrl()],
+                ];
+            } else {
+                $status = [
+                    'tone'     => 'failed',
+                    'icon'     => 'fa-circle-xmark',
+                    'headline' => 'Payment Not Completed',
+                    'sub'      => 'This payment was not completed, so you have not been charged. You can go back and try again.',
+                    'action'   => ['label' => 'Back to payment page', 'icon' => 'fa-arrow-left', 'url' => $retry_url],
+                ];
+            }
+        }
+    }
+
+    $site_name = trim((string) ($setting['response'][0]['site_name'] ?? ''));
+    if ($site_name === '') {
+        $site_name = 'Payment';
+    }
+    $favicon = (string) ($setting['response'][0]['favicon'] ?? '');
+    $brand_logo = ($favicon !== '' && $favicon !== '--') ? $favicon : '';
+    $initial = function_exists('mb_substr')
+        ? mb_strtoupper(mb_substr($site_name, 0, 1))
+        : strtoupper(substr($site_name, 0, 1));
+
+    // Settings colours go straight into CSS, so anything that is not a hex value is dropped.
+    $primary_color = (string) ($setting['response'][0]['primary_button_color'] ?? '');
+    if (!preg_match('/^#[0-9a-fA-F]{3,8}$/', $primary_color)) {
+        $primary_color = '#6C63FF';
+    }
+    $primary_text_color = (string) ($setting['response'][0]['button_text_color'] ?? '');
+    if (!preg_match('/^#[0-9a-fA-F]{3,8}$/', $primary_text_color)) {
+        $primary_text_color = '#ffffff';
+    }
+
+    $tones = [
+        'pending' => ['#fff8e6', '#f79009'],
+        'failed'  => ['#ffecec', '#f04438'],
+        'success' => ['#e8fff3', '#12b76a'],
+    ];
+    [$tone_bg, $tone_fg] = $tones[$status['tone']] ?? $tones['pending'];
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo $settings['display_name']?> - <?php echo $setting['response'][0]['site_name']?></title>
-    <link rel="icon" type="image/x-icon" href="<?php if(isset($setting['response'][0]['favicon'])){if($setting['response'][0]['favicon'] == "--"){echo 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAoMBgDTD2qgAAAAASUVORK5CYII=';}else{echo $setting['response'][0]['favicon'];};}else{echo 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAoMBgDTD2qgAAAAASUVORK5CYII=';}?>">
-    <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <!-- Font Awesome -->
+    <meta name="robots" content="noindex, nofollow">
+    <title><?= htmlspecialchars($status['headline'] . ' - ' . $site_name) ?></title>
+    <?php if ($brand_logo !== ''): ?><link rel="icon" href="<?= htmlspecialchars($brand_logo) ?>"><?php endif; ?>
+    <!-- Icons and the font load without blocking the first paint. -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"></noscript>
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"></noscript>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.4.1/jquery.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"></noscript>
     <style>
-        :root {
-            --secondary: #00cec9;
-            --success: #00b894;
-            --danger: #d63031;
-            --warning: #fdcb6e;
-            --dark: #2d3436;
-            --light: #f5f6fa;
-            --gray: #636e72;
-            --border: #dfe6e9;
-        }
-        
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #f8f9fa;
-            color: var(--dark);
-            line-height: 1.6;
-        }
-        
-        .accordion-button:not(.collapsed) {
-            color: var(--bs-accordion-active-color);
-            background-color: transparent;
-            box-shadow: inset 0 calc(-1 * transparent) 0 transparent;
-        }
-        
-        .payment-container {
-            max-width: 600px;
-            margin: 2rem auto;
-            background: white;
-            border-radius: 12px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
-            overflow: hidden;
-        }
-        
-        .payment-header {
-            display: flex;
-            background: var(--light);
-            border-radius: 8px;
-            padding: 1rem;
-            align-items: center;
-            margin-top: 1.5rem;
-            margin-left: 1.5rem;
-            color: <?php echo $setting['response'][0]['global_text_color']?>;
-            margin-right: 1.5rem;
-            justify-content: space-between;
-        }
-        
-        .payment-logo {
-            font-weight: 700;
-            font-size: 1.5rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-        }
-        
-        .payment-logo img {
-            height: 30px;
-        }
-        
-        .merchant-info {
-            margin-top: 1rem;
-            font-size: 0.9rem;
-            opacity: 0.9;
-        }
-        
-        .payment-body {
-            padding: 1.5rem;
-        }
-        
-        /* Updated Payment Amount Section */
-        .payment-amount {
-            display: flex;
-            background: var(--light);
-            border-radius: 8px;
-            padding: 1rem;
-            margin-bottom: 1.5rem;
-            align-items: center;
-            position: relative;
-        }
-        
-        .merchant-logo {
-            width: 50px;
-            height: 50px;
-            border-radius: 8px;
-            object-fit: cover;
-            margin-right: 1rem;
-            background: white;
-            padding: 5px;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
-        }
-        
-        .merchant-details {
-            flex: 1;
-        }
-        
-        .merchant-name {
-            font-weight: 600;
-            margin-bottom: 0.25rem;
-        }
-        
-        .amount-value {
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: <?php echo $setting['response'][0]['global_text_color']?>;
-        }
-        
-        .amount-label {
-            font-size: 0.8rem;
-            color: var(--gray);
-        }
-        
-        .payment-actions {
-            display: flex;
-            gap: 0.5rem;
-            position: absolute;
-            right: 1rem;
-            bottom: 1rem;
-        }
-        
-        .action-btn {
-            width: 30px;
-            height: 30px;
-            border-radius: 50%;
-            background: white;
-            border: none;
-            color: var(--gray);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: all 0.2s;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
-        }
-        
-        .action-btn:hover {
-            background: <?php echo $setting['response'][0]['active_tab_color']?>;
-            color: <?php echo $setting['response'][0]['active_tab_text_color']?>;
-            transform: translateY(-2px);
-        }
-        
-        .action-btn i {
-            font-size: 0.8rem;
-        }
-        
-        .method-tabs {
-            display: flex;
-            border-bottom: 1px solid var(--border);
-            margin-bottom: 1rem;
-        }
-        
-        .method-tab {
-            padding: 0.75rem 1rem;
-            font-weight: 500;
-            cursor: pointer;
-            border-bottom: 2px solid transparent;
-            transition: all 0.2s;
-        }
-        
-        .method-tab.active {
-            border-bottom-color: <?php echo $setting['response'][0]['active_tab_color']?>;
-            color: <?php echo $setting['response'][0]['active_tab_color']?>;
-        }
-        
-        .method-content {
-            display: none;
-        }
-        
-        .method-content.active {
-            display: block;
-        }
-        
-        .card-form .form-group {
-            margin-bottom: 1rem;
-        }
-        
-        .form-label {
-            font-size: 0.85rem;
-            font-weight: 500;
-            margin-bottom: 0.5rem;
-            display: block;
-        }
-        
-        .form-control {
-            width: 100%;
-            padding: 0.75rem 1rem;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            font-size: 1rem;
-            transition: all 0.2s;
-        }
-        
-        .form-control:focus {
-            border-color: <?php echo $setting['response'][0]['global_text_color']?>;
-            box-shadow: 0 0 0 3px rgba(108, 92, 231, 0.1);
-            outline: none;
-        }
-        
-        .card-icons {
-            display: flex;
-            gap: 0.5rem;
-            margin-top: 0.5rem;
-        }
-        
-        .card-icon {
-            width: 40px;
-            height: 25px;
-            object-fit: contain;
-            opacity: 0.3;
-            transition: opacity 0.2s;
-        }
-        
-        .card-icon.active {
-            opacity: 1;
-        }
-        
-        .row {
-            display: flex;
-            gap: 1rem;
-        }
-        
-        .col {
-            flex: 1;
-        }
-        
-        .btn-pay {
-            width: 100%;
-            padding: 1rem;
-            background: <?php echo $setting['response'][0]['primary_button_color']?>;
-            color: <?php echo $setting['response'][0]['button_text_color']?>;
-            border: none;
-            border-radius: 8px;
-            font-size: 1rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-        }
-        
-        .btn-pay:hover {
-            background: <?php echo $setting['response'][0]['button_hover_color']?>;
-            color: <?php echo $setting['response'][0]['button_hover_text_color']?>;
-            transform: translateY(-1px);
-        }
-        
-        .btn-pay:active {
-            transform: translateY(0);
-        }
-        
-        .upi-form {
-            text-align: center;
-        }
-        
-        .upi-id {
-            background: var(--light);
-            border-radius: 8px;
-            padding: 1rem;
-            font-weight: 500;
-            margin-bottom: 1rem;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-        }
-        
-        .qr-code {
-            width: 200px;
-            height: 200px;
-            margin: 1rem auto;
-            background: #f0f0f0;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: var(--gray);
-        }
-        
-        .netbanking-form select {
-            width: 100%;
-            padding: 0.75rem 1rem;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            font-size: 1rem;
-            margin-bottom: 1rem;
-        }
-        
-        .payment-footer {
-            padding: 1rem 1.5rem;
-            border-top: 1px solid var(--border);
-            font-size: 0.8rem;
-            color: var(--gray);
-            text-align: center;
-        }
-        
-        .secure-badge {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-            margin-top: 0.5rem;
-        }
-        
-        .processing {
-            display: none;
-            text-align: center;
-            padding: 2rem;
-        }
-        
-        .spinner {
-            width: 40px;
-            height: 40px;
-            border: 4px solid rgba(0, 0, 0, 0.1);
-            border-left-color: <?php echo $setting['response'][0]['global_text_color']?>;
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-            margin: 0 auto 1rem;
-        }
-        
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-        
-        @media (max-width: 576px) {
-            .payment-container {
-                margin: 0;
-                border-radius: 0;
-                min-height: 100vh;
-            }
-            
-            .payment-amount {
-                flex-direction: column;
-                align-items: flex-start;
-            }
-            
-            .merchant-logo {
-                margin-right: 0;
-                margin-bottom: 1rem;
-            }
-            
-            .payment-actions {
-                position: static;
-                margin-top: 1rem;
-                align-self: flex-end;
-            }
-        }
-                
-        .custom-contact-grid {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 16px;
-        }
-        .contact-box {
-          flex: 1 1 calc(50% - 8px);
-          text-decoration: none;
-        }
-        .contact-inner {
-          display: flex;
-          align-items: center;
-          padding: 16px;
-          background: #f8f9fa;
-          border-radius: 12px;
-          box-shadow: 0 2px 5px rgba(0,0,0,0.05);
-          transition: 0.3s;
-        }
-        .contact-inner:hover {
-          background-color: #e2e6ea;
-        }
-        .contact-inner img {
-          width: 28px;
-          height: 28px;
-          margin-right: 12px;
-        }
-        .contact-inner span {
-          font-size: 14px;
-          color: #212529;
-        }
-        @media (max-width: 767px) {
-          .contact-box {
-            flex: 1 1 100%;
-          }
-        }
-        .list-unstyled{
-            border: 1px solid #dddddd;
-            border-radius: 8px;
-            padding: 19px;
-        }
-        .list-unstyled li{
-            height: 40px;
-            font-size: 15px;
-            align-items: center;
-        }
-        .list-unstyled li button{
-            font-size: 10px;
-        }
-        
-        .bg-primary{
-            background-color: <?php echo hexToRgba($setting['response'][0]['global_text_color'], 0.1);?> !important;
-        }
-        .text-primary{
-            color: <?php echo $setting['response'][0]['global_text_color']?> !important;
-        }
-        
-        .btn-primary{
-            background-color: <?php echo $setting['response'][0]['primary_button_color'];?> !important;
-            border: 1px solid <?php echo $setting['response'][0]['primary_button_color'];?> !important;
-            color: <?php echo $setting['response'][0]['button_text_color'];?> !important;
-        }
+        *{box-sizing:border-box}
+        body{margin:0;font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;background:#f4f7fb;color:#101828;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+        .card{width:100%;max-width:520px;background:#fff;border-radius:20px;box-shadow:0 24px 60px rgba(16,24,40,.08);overflow:hidden}
+        .head{display:flex;align-items:center;gap:10px;padding:18px 22px;border-bottom:1px solid #edf2f7}
+        .brand{width:34px;height:34px;border-radius:8px;object-fit:contain;flex:0 0 auto}
+        .brand-initial{width:34px;height:34px;border-radius:8px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:#efeeff;color:<?= $primary_color ?>;font-weight:800;font-size:16px}
+        .site{margin:0;font-size:15px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .body{padding:30px 22px 26px}
+        .badge{width:74px;height:74px;border-radius:50%;margin:0 auto 18px;display:flex;align-items:center;justify-content:center;font-size:30px;background:<?= $tone_bg ?>;color:<?= $tone_fg ?>}
+        h1{margin:0;font-size:25px;font-weight:900;text-align:center;letter-spacing:-.02em}
+        .sub{margin:10px 0 22px;text-align:center;color:#667085;font-size:15px;line-height:1.55}
+        .rows{border:1px solid #edf2f7;border-radius:14px;background:#fafbff;padding:14px 16px;margin-bottom:22px}
+        .row{display:flex;justify-content:space-between;gap:14px;font-size:14px;color:#475467;padding:7px 0}
+        .row:first-child{padding-top:0}
+        .row:last-child{padding-bottom:0}
+        .row strong{color:#101828;font-weight:600;text-align:right}
+        .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px 18px;border:0;border-radius:12px;font:inherit;font-size:15px;font-weight:700;text-decoration:none;cursor:pointer;background:<?= $primary_color ?>;color:<?= $primary_text_color ?>}
+        .btn:hover{filter:brightness(.94)}
+        .btn i{font-size:13px}
+        @media (max-width:420px){body{padding:16px}.body{padding:26px 18px 22px}h1{font-size:22px}}
     </style>
 </head>
 <body>
-    <div class="payment-container">
-        <div class="payment-header">
-            <i class="fas fa-arrow-left" style=" cursor: pointer; " onclick="location.href='<?php echo pp_get_paymentlink($payment_id)?>'"></i>
+    <div class="card">
+        <div class="head">
+            <?php if ($brand_logo !== ''): ?>
+            <img class="brand" src="<?= htmlspecialchars($brand_logo) ?>" alt="">
+            <?php else: ?>
+            <span class="brand-initial"><?= htmlspecialchars($initial) ?></span>
+            <?php endif; ?>
+            <p class="site"><?= htmlspecialchars($site_name) ?></p>
         </div>
-        
-        <div class="payment-body">
-            <!-- Updated Payment Amount Section -->
-            <center><img src="<?php echo pp_get_site_url().'/pp-content/plugins/'.$plugin_info['plugin_dir'].'/'.$plugin_slug.'/assets/icon.png';?>" style=" height: 50px; margin-bottom: 20px; "></center>
 
-            <div class="payment-amount">
-                <img src="<?php if(isset($setting['response'][0]['favicon'])){if($setting['response'][0]['favicon'] == "--"){echo 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAoMBgDTD2qgAAAAASUVORK5CYII=';}else{echo $setting['response'][0]['favicon'];};}else{echo 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAoMBgDTD2qgAAAAASUVORK5CYII=';}?>" alt="Merchant Logo" class="merchant-logo">
-                <div class="merchant-details">
-                    <div class="merchant-name"><?php echo $setting['response'][0]['site_name']?></div>
-                    <div class="amount-value"><?php echo number_format($transaction_amount,2).' '.$settings['currency']?></div>
-                </div>
+        <div class="body">
+            <div class="badge"><i class="fas <?= htmlspecialchars($status['icon']) ?>"></i></div>
+            <h1><?= htmlspecialchars($status['headline']) ?></h1>
+            <p class="sub"><?= htmlspecialchars($status['sub']) ?></p>
+
+            <div class="rows">
+                <div class="row"><span>Amount</span><strong><?= htmlspecialchars($amount_text) ?></strong></div>
+                <div class="row"><span>Payment method</span><strong><?= htmlspecialchars((string) ($plugin_info['plugin_name'] ?? 'Stripe Checkout')) ?></strong></div>
             </div>
-            
-            <div class="payment-form">
-                <?php
-                    if($stripe_start_error !== ''){
-                ?>
-                        <div class="alert alert-danger" role="alert">
-                          <?= htmlspecialchars($stripe_start_error) ?>
-                        </div>
-                <?php
-                    }elseif(isset($_GET['status'])){
-                        if($_GET['status'] == "cancel"){
-                   ?>
-                            <div class="alert alert-danger" role="alert">
-                              Transaction Canceled
-                            </div>
-                   <?php
-                        }else{
-                            \Stripe\Stripe::setApiKey($settings['stripe_secret_key']);
-                            
-                            $session_id = $_GET['session_id'] ?? '';
-                            
-                            if ($session_id && preg_match('/^cs_(test|live)_[A-Za-z0-9]+$/', $session_id)) {
-                                $payment_intent = null;
-                                try {
-                                    $session = \Stripe\Checkout\Session::retrieve($session_id);
-                                    $payment_intent = \Stripe\PaymentIntent::retrieve($session->payment_intent);
-                                } catch (\Stripe\Exception\ApiErrorException $e) {
-                                    // Key revoked, Stripe unreachable: the webhook still records it.
-                                    error_log('Stripe return could not be checked: ' . $e->getMessage());
-                                }
-                            
-                                if ($payment_intent === null) {
-                   ?>
-                                    <div class="alert alert-warning" role="alert">
-                                      We could not confirm this payment with Stripe. Please refresh this page in a moment and do not pay again. If it stays unconfirmed, contact support.
-                                    </div>
-                   <?php
-                                } elseif ((string) ($payment_intent->status ?? '') === 'processing' && (string) ($session->client_reference_id ?? '') === (string) $payment_id) {
-                                    // UPI and other bank redirects settle after the customer is sent
-                                    // back, so the webhook records them a moment later. Calling this
-                                    // a cancellation would invite the customer to pay twice.
-                   ?>
-                                    <div class="alert alert-info" role="alert">
-                                      Your payment is being processed. UPI and other bank payments can take a moment to confirm. Refresh this page shortly. Please do not pay again.
-                                    </div>
-                   <?php
-                                } elseif ($payment_intent->status === 'succeeded' && (string) ($session->client_reference_id ?? '') === (string) $payment_id) {
-                                    $charge = $payment_intent->charges->data[0] ?? null;
-                        
-                                    $trxID = $charge ? $charge->id : $payment_intent->id;
-                                    // Checkout keeps the address the customer typed at customer_details;
-                                    // customer_email only echoes what the merchant sent, and we send none.
-                                    $payerAccount = $charge->billing_details->email ?? ($session->customer_details->email ?? 'Unknown');
-                                
-                                    $check_transactionid = pp_check_transaction_exits($trxID);
-                                    if($check_transactionid['status'] == false){
-                                        if(pp_set_transaction_byid($payment_id, $plugin_slug, $plugin_info['plugin_name'], $payerAccount, $trxID, 'completed')){
-                                            echo '<script>location.href="'.pp_get_paymentlink($payment_id).'";</script>';
-                                        }else{
-                                            // The webhook can record the same payment a moment before this page does.
-                                            $settled = pp_get_transation($payment_id);
-                                            if(in_array($settled['response'][0]['transaction_status'] ?? '', ['completed', 'refunded'], true)){
-                                                echo '<script>location.href="'.pp_get_paymentlink($payment_id).'";</script>';
-                                            }
-                                        }
-                                    }else{
-                   ?>
-                                        <div class="alert alert-danger" role="alert">
-                                          Transaction ID already exits
-                                        </div>
-                   <?php
-                                    }
-                                } else {
-                   ?>
-                                    <div class="alert alert-danger" role="alert">
-                                      Transaction Canceled
-                                    </div>
-                   <?php
-                                }
-                            } else {
-                   ?>
-                                <div class="alert alert-danger" role="alert">
-                                  Transaction Canceled
-                                </div>
-                   <?php
-                            }
-                        }
-                    }
-                ?>
-            </div>
-        </div>
-        
-        <div class="payment-footer">
-            <div>Your payment is secured with 256-bit encryption</div>
-            <div class="secure-badge">
-                <span>Powered by <a href="https://piprapay.com/" target="blank" style="color: <?php echo $setting['response'][0]['global_text_color']?>; text-decoration: none"><strong style="cursor: pointer">PipraPay</strong></a></span>
-            </div>
+
+            <a class="btn" href="<?= htmlspecialchars($status['action']['url']) ?>"><i class="fas <?= htmlspecialchars($status['action']['icon']) ?>"></i><?= htmlspecialchars($status['action']['label']) ?></a>
         </div>
     </div>
-
-    <!-- Bootstrap JS Bundle with Popper -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
