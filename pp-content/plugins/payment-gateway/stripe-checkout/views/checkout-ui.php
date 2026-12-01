@@ -13,6 +13,74 @@
     $transaction_amount = convertToDefault($transaction_details['response'][0]['transaction_amount'], $transaction_details['response'][0]['transaction_currency'], $settings['currency']);
     $transaction_fee = safeNumber($settings['fixed_charge']) + ($transaction_amount * (safeNumber($settings['percent_charge']) / 100));
     $transaction_amount = $transaction_amount+$transaction_fee;
+
+    // Start the Stripe checkout before any HTML is printed. Printing the page first is what
+    // made the branded checkout card sit on screen while checkout.stripe.com loaded, because
+    // a client-side redirect cannot replace the page until the next one is ready to paint.
+    // With a header redirect the browser goes straight to Stripe and nothing flashes.
+    $stripe_checkout_url = '';
+    $stripe_start_error = '';
+
+    if (!isset($_GET['status'])) {
+        \Stripe\Stripe::setApiKey($settings['stripe_secret_key']);
+
+        $separator = (strpos(getCurrentUrl(), '?') !== false) ? '&' : '?';
+
+        // The payable currency: the gateway's own currency, or the transaction's when it is
+        // accepted directly. It is already converted above when the gateway allows conversion.
+        $payable_currency = pp_normalize_currency_code($settings['currency'] ?? '');
+        if ($payable_currency === '') {
+            $payable_currency = pp_normalize_currency_code($transaction_details['response'][0]['transaction_currency'] ?? '');
+        }
+        $amount_in_minor = (int) round($transaction_amount * stripe_checkout_minor_units($payable_currency));
+
+        try {
+            $checkout_session = \Stripe\Checkout\Session::create([
+                // payment_method_types is left out on purpose: naming methods here replaces
+                // the dashboard settings, so ['card'] hid UPI, wallets and everything else
+                // the merchant enabled. Without it Checkout offers whatever the dashboard
+                // allows for this currency and customer.
+                'line_items' => [[
+                    'price_data' => [
+                        'currency' => strtolower($payable_currency),
+                        'unit_amount' => $amount_in_minor,
+                        'product_data' => [
+                            'name' => 'Product',
+                        ],
+                    ],
+                    'quantity' => 1,
+                ]],
+                'mode' => 'payment',
+                'client_reference_id' => $payment_id,
+                'success_url' => getCurrentUrl() . $separator . "status=success&session_id={CHECKOUT_SESSION_ID}",
+                'cancel_url' => getCurrentUrl() . $separator . "status=cancel",
+            ]);
+            $stripe_checkout_url = (string) ($checkout_session->url ?? '');
+        } catch (\Stripe\Exception\ApiErrorException $e) {
+            // A currency Stripe cannot charge, a wrong key or an outage ends up here.
+            error_log('Stripe checkout could not start: ' . $e->getMessage());
+        }
+
+        if ($stripe_checkout_url !== '') {
+            if (!headers_sent()) {
+                // A cached 302 would send a returning customer to an expired Stripe session.
+                header('Cache-Control: no-store');
+                header('Location: ' . $stripe_checkout_url, true, 302);
+            } else {
+                // Only if something already printed (a plugin echoing early): a bare page
+                // instead of the branded card, so there is still nothing to flash.
+                echo '<!DOCTYPE html><meta charset="utf-8"><title>Redirecting</title>'
+                    . '<script>location.replace(' . json_encode($stripe_checkout_url) . ')</script>';
+            }
+            // payment/index.php fires this after the page runs; keep it for anything hooked to it.
+            if (function_exists('pp_trigger_hook')) {
+                pp_trigger_hook('pp_payment_initialize');
+            }
+            exit;
+        }
+
+        $stripe_start_error = 'Stripe could not start this payment. Please go back and try another payment method.';
+    }
 ?>
 
 <!DOCTYPE html>
@@ -461,7 +529,13 @@
             
             <div class="payment-form">
                 <?php
-                    if(isset($_GET['status'])){
+                    if($stripe_start_error !== ''){
+                ?>
+                        <div class="alert alert-danger" role="alert">
+                          <?= htmlspecialchars($stripe_start_error) ?>
+                        </div>
+                <?php
+                    }elseif(isset($_GET['status'])){
                         if($_GET['status'] == "cancel"){
                    ?>
                             <div class="alert alert-danger" role="alert">
@@ -538,57 +612,6 @@
                                 </div>
                    <?php
                             }
-                        }
-                    }else{
-                        \Stripe\Stripe::setApiKey($settings['stripe_secret_key']);
-                        
-                        $separator = (strpos(getCurrentUrl(), '?') !== false) ? '&' : '?';
-                        
-                        // The payable currency: the gateway's own currency, or the transaction's
-                        // when it is accepted directly. It is already converted above when the
-                        // gateway allows conversion, so Stripe must charge exactly this.
-                        $payable_currency = pp_normalize_currency_code($settings['currency'] ?? '');
-                        if ($payable_currency === '') {
-                            $payable_currency = pp_normalize_currency_code($transaction_details['response'][0]['transaction_currency'] ?? '');
-                        }
-                        $amount_in_minor = (int) round($transaction_amount * stripe_checkout_minor_units($payable_currency));
-                        
-                        $checkout_session = null;
-                        try {
-                            $checkout_session = \Stripe\Checkout\Session::create([
-                                // payment_method_types is left out on purpose: naming methods here
-                                // replaces the dashboard settings, so ['card'] hid UPI, wallets and
-                                // everything else the merchant enabled. Without it Checkout offers
-                                // whatever the dashboard allows for this currency and customer.
-                                'line_items' => [[
-                                    'price_data' => [
-                                        'currency' => strtolower($payable_currency),
-                                        'unit_amount' => $amount_in_minor,
-                                        'product_data' => [
-                                            'name' => 'Product',
-                                        ],
-                                    ],
-                                    'quantity' => 1,
-                                ]],
-                                'mode' => 'payment',
-                                'client_reference_id' => $payment_id,
-                                'success_url' => getCurrentUrl() . $separator . "status=success&session_id={CHECKOUT_SESSION_ID}",
-                                'cancel_url' => getCurrentUrl() . $separator . "status=cancel",
-                            ]);
-                        } catch (\Stripe\Exception\ApiErrorException $e) {
-                            // A currency Stripe cannot charge, a wrong key or an outage ends up
-                            // here; the customer gets a way out instead of a blank page.
-                            error_log('Stripe checkout could not start: ' . $e->getMessage());
-                        }
-                        
-                        if ($checkout_session && !empty($checkout_session->url)) {
-                            echo '<script>location.href="' . $checkout_session->url . '"</script>';
-                        } else {
-                   ?>
-                            <div class="alert alert-danger" role="alert">
-                              Stripe could not start this payment. Please go back and try another payment method.
-                            </div>
-                   <?php
                         }
                     }
                 ?>
