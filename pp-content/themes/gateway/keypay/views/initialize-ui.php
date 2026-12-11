@@ -116,9 +116,11 @@
             margin: 0 auto;
             min-height: 100vh;
             display: flex;
-            align-items: center;
+            /* Sit near the top rather than centred, so the card is not pushed down by
+               the empty space below it on tall screens. */
+            align-items: flex-start;
             justify-content: center;
-            padding: 24px 16px;
+            padding: 40px 16px;
         }
 
         .checkout-grid {
