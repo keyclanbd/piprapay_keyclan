@@ -2475,9 +2475,12 @@ function deleteData($tableName, $condition) {
     function pp_gateway_category_meta($category, $titleStyle = 'full') {
         $normalizedCategory = strtolower(trim((string) $category));
         $meta = [
-            'mobile banking' => ['title' => $titleStyle === 'short' ? 'MFS' : 'Mobile Banking', 'icon' => 'fas fa-mobile-screen-button'],
-            'ibanking' => ['title' => $titleStyle === 'short' ? 'iBanking' : 'IBanking', 'icon' => 'fas fa-building-columns'],
-            'international' => ['title' => 'International', 'icon' => 'fas fa-globe'],
+            // Customer-facing labels: plain words rather than insider acronyms (MFS,
+            // iBanking), and method-based rather than geography ("International"), so the
+            // tabs read the same way to a first-time or non-Bangladeshi customer.
+            'mobile banking' => ['title' => $titleStyle === 'short' ? 'Mobile' : 'Mobile Banking', 'icon' => 'fas fa-mobile-screen-button'],
+            'ibanking' => ['title' => $titleStyle === 'short' ? 'Bank' : 'Bank Transfer', 'icon' => 'fas fa-building-columns'],
+            'international' => ['title' => $titleStyle === 'short' ? 'Cards' : 'Cards & Wallets', 'icon' => 'fas fa-credit-card'],
             'crypto' => ['title' => 'Crypto', 'icon' => 'fab fa-bitcoin'],
         ];
 

@@ -195,6 +195,14 @@
                 ksort($categoryOptions, SORT_NATURAL | SORT_FLAG_CASE);
                 $currencyOptionsJson = json_encode($currencyOptions, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
                 $categoryOptionsJson = json_encode(array_values($categoryOptions), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+                // Friendly label per stored category value, so the editor dropdown reads the
+                // same as the checkout tabs ("Cards & Wallets") while the saved value stays
+                // the grouping key ("International"). Custom categories map to themselves.
+                $categoryLabelMap = [];
+                foreach (array_keys($categoryOptions) as $categoryValue) {
+                    $categoryLabelMap[$categoryValue] = pp_gateway_category_meta($categoryValue, 'full')['title'];
+                }
+                $categoryLabelMapJson = json_encode($categoryLabelMap, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
                 $gatewayCurrency = htmlspecialchars($gatewayCurrency, ENT_QUOTES, 'UTF-8');
                 $gatewayCategory = htmlspecialchars($gatewayCategory, ENT_QUOTES, 'UTF-8');
                 $directCurrencies = htmlspecialchars($directCurrencies, ENT_QUOTES, 'UTF-8');
@@ -211,6 +219,7 @@
 
                         const currencyOptions = <?php echo $currencyOptionsJson ?: '{}'; ?>;
                         const categoryOptions = <?php echo $categoryOptionsJson ?: '[]'; ?>;
+                        const categoryLabels = <?php echo $categoryLabelMapJson ?: '{}'; ?>;
                         const createSelectFromInput = (input, options, selectedValue, placeholder) => {
                             const select = document.createElement('select');
                             select.className = input.className || 'form-control';
@@ -245,7 +254,8 @@
                             options.forEach((value) => {
                                 const option = document.createElement('option');
                                 option.value = value;
-                                option.textContent = value;
+                                const label = categoryLabels[value];
+                                option.textContent = (label && label !== value) ? label : value;
                                 if (value === selectedValue) option.selected = true;
                                 select.appendChild(option);
                             });

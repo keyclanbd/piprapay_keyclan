@@ -971,7 +971,7 @@
 
                 <div class="category-row">
                     <?php
-                        $tabs = pp_get_gateway_category_tabs($payment_id, true, 'short');
+                        $tabs = pp_get_gateway_category_tabs($payment_id, true, 'full');
                     ?>
                     <?php foreach ($tabs as $key => $tab): ?>
                         <?php if (!empty($tab['gateways']['response'])): ?>
