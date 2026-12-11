@@ -112,7 +112,7 @@
 
         .checkout-shell {
             width: 100%;
-            max-width: 850px;
+            max-width: 940px;
             margin: 0 auto;
             min-height: 100vh;
             display: flex;
@@ -559,16 +559,27 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 10px;
-            padding: 15px 5px;
+            gap: 9px;
+            padding: 14px 6px;
             cursor: pointer;
             transition: all .2s ease;
             color: #6f7583;
             font-weight: 700;
+            font-size: 13px;
+            line-height: 1.25;
             text-align: center;
+            /* Keep each label on one line so the four tabs read evenly. */
+            white-space: nowrap;
         }
 
-        .category-card i { font-size: 28px; }
+        .category-card i { font-size: 26px; }
+
+        /* Give each category icon its own colour so the row is not a wall of grey.
+           Keyed by the icon type, so it holds for custom categories and copies too. */
+        .category-card i.fa-mobile-screen-button { color: #12b76a; } /* Mobile Banking - green */
+        .category-card i.fa-credit-card          { color: #6c63ff; } /* Cards & Wallets - purple */
+        .category-card i.fa-bitcoin              { color: #f7931a; } /* Crypto - bitcoin orange */
+        .category-card i.fa-building-columns     { color: #2f6fed; } /* Bank Transfer - blue */
 
         .category-card.active {
             border-color: var(--accent);

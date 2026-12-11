@@ -2512,6 +2512,17 @@ function deleteData($tableName, $condition) {
             $categories[$category] = $category;
         }
 
+        // Show the known categories in a fixed order at checkout; any custom category
+        // keeps its natural order after these.
+        $categoryOrder = ['mobile-banking', 'international', 'crypto', 'ibanking'];
+        uasort($categories, static function ($a, $b) use ($categoryOrder) {
+            $ia = array_search(pp_gateway_category_key($a), $categoryOrder, true);
+            $ib = array_search(pp_gateway_category_key($b), $categoryOrder, true);
+            $ia = ($ia === false) ? PHP_INT_MAX : $ia;
+            $ib = ($ib === false) ? PHP_INT_MAX : $ib;
+            return $ia <=> $ib;
+        });
+
         foreach ($categories as $category) {
             $gateways = pp_get_payment_gateways($category, $payment_id, $includeUnavailable);
             if (empty($gateways['response'])) {
