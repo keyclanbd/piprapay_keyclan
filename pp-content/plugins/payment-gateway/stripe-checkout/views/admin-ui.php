@@ -1,7 +1,32 @@
 <?php
-    $plugin_slug = 'stripe-checkout';
+    // A copy of this gateway runs this same code under its own slug and settings,
+    // so everything here reads and saves against the copy, not the original.
+    $plugin_slug = pp_current_gateway_slug('stripe-checkout');
     $plugin_info = pp_get_plugin_info($plugin_slug);
     $settings = pp_get_plugin_setting($plugin_slug);
+
+    // Which Stripe method this gateway offers. Empty / "auto" keeps today's behaviour:
+    // Stripe shows every method enabled in the dashboard for the currency. A specific
+    // value locks the hosted page to that one method, so a copy can be a single tile.
+    $stripe_methods = [
+        ''              => 'Let Stripe decide (all enabled methods)',
+        'card'          => 'Card',
+        'upi'           => 'UPI',
+        'link'          => 'Link',
+        'ideal'         => 'iDEAL',
+        'bancontact'    => 'Bancontact',
+        'blik'          => 'BLIK',
+        'p24'           => 'Przelewy24 (P24)',
+        'sepa_debit'    => 'SEPA Direct Debit',
+        'klarna'        => 'Klarna',
+        'alipay'        => 'Alipay',
+        'cashapp'       => 'Cash App Pay',
+        'us_bank_account' => 'US bank account (ACH)',
+    ];
+    $stripe_method = (string) ($settings['stripe_method'] ?? '');
+    if (!array_key_exists($stripe_method, $stripe_methods)) {
+        $stripe_method = '';
+    }
 
     // Every amount on this screen is in the gateway currency, which the merchant can change.
     $gateway_currency = pp_normalize_currency_code($settings['currency'] ?? '');
@@ -11,7 +36,7 @@
     $gateway_currency = htmlspecialchars($gateway_currency);
 ?>
 
-<form id="smtpSettingsForm" method="post" action="">
+<form id="smtpSettingsForm" method="post" action="" enctype="multipart/form-data">
     <!-- Page Header -->
     <div class="page-header">
       <div class="row align-items-end">
@@ -48,7 +73,18 @@
                     <div class="input-group">
                         <input type="text" class="form-control" name="display_name" id="display_name" value="<?= htmlspecialchars($settings['display_name'] ?? $plugin_info['plugin_name']) ?>">
                     </div>
-                    <div class="text-secondary mt-2"> </div>
+                    <div class="text-secondary mt-2">The name shown on the checkout page for this gateway.</div>
+                  </div>
+                </div>
+
+                <div class="row mb-4">
+                  <div class="col-sm-12">
+                    <label for="custom_icon" class="col-sm-12 col-form-label form-label">Checkout icon</label>
+                    <input type="file" class="form-control" name="custom_icon" id="custom_icon" accept="image/png,image/jpeg,image/webp">
+                    <div class="text-secondary mt-2">PNG, JPG or WEBP, under 5MB. Leave empty to keep the Stripe logo. Upload a method logo (UPI, card...) to make this gateway its own checkout tile.</div>
+                    <?php if (!empty($settings['custom_icon'])): ?>
+                      <img src="<?= htmlspecialchars($settings['custom_icon']) ?>" alt="Current icon" style="max-width:120px;margin-top:10px;border-radius:8px">
+                    <?php endif; ?>
                   </div>
                 </div>
 
@@ -149,10 +185,21 @@
                   </div>
                   
 
+                  <div class="col-sm-6">
+                    <label for="stripe_method" class="col-sm-12 col-form-label form-label">Payment method</label>
+                    <div class="input-group">
+                      <select class="form-control" name="stripe_method" id="stripe_method">
+                        <?php foreach ($stripe_methods as $method_value => $method_label): ?>
+                        <option value="<?= htmlspecialchars($method_value) ?>" <?= ($stripe_method === $method_value) ? 'selected' : '' ?>><?= htmlspecialchars($method_label) ?></option>
+                        <?php endforeach; ?>
+                      </select>
+                    </div>
+                    <div class="text-secondary mt-2"> </div>
+                  </div>
                 </div>
                 <div class="row">
                   <div class="col-sm-12">
-                    <div class="text-secondary">Payment methods (card, UPI, wallets) are not chosen here. Stripe shows whichever methods are enabled in your Stripe dashboard for the currency being charged, so turn them on there.</div>
+                    <div class="text-secondary">Leave this on <strong>Let Stripe decide</strong> to show every method enabled in your Stripe dashboard for the currency being charged. Pick a single method to make this gateway a one-method tile (for example a "UPI" entry that opens Stripe straight into UPI) &mdash; copy the gateway once per method you want to show separately. A method still only appears when it is enabled in your dashboard and valid for the gateway's currency.</div>
                   </div>
                 </div>
             </div>
@@ -213,7 +260,9 @@
             $.ajax({
                 url: $(this).attr('action'),
                 type: 'POST',
-                data: $(this).serialize(),
+                data: new FormData(this),
+                processData: false,
+                contentType: false,
                 dataType: 'json',
                 success: function(response) {
                     document.querySelector(".btn-primary-add").innerHTML = 'Save Settings';

@@ -1570,6 +1570,33 @@ function deleteData($tableName, $condition) {
         return ['status' => true, 'qr_code' => pp_get_site_url() . '/pp-content/uploads/gateway-assets/' . $filename];
     }
 
+    // A gateway (or a copy of one) can carry its own checkout icon, so a copy can show its
+    // own brand - a "UPI" or "Bkash" tile instead of the original's logo. Mirrors the QR
+    // upload above: no new file keeps whatever icon was saved before.
+    function pp_gateway_icon_after_save($plugin_slug, $current_icon, $file) {
+        if (!is_array($file) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return ['status' => true, 'custom_icon' => $current_icon];
+        }
+        $rejected = ['status' => false, 'message' => 'Settings were not saved. The icon must be a PNG, JPG or WEBP image under 5MB.'];
+        if ($file['error'] !== UPLOAD_ERR_OK || $file['size'] > 5 * 1024 * 1024) {
+            return $rejected;
+        }
+        $extensions = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
+        $extension = $extensions[mime_content_type($file['tmp_name'])] ?? null;
+        if ($extension === null) {
+            return $rejected;
+        }
+        $uploadDir = __DIR__ . '/../pp-content/uploads/gateway-assets/';
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+        $filename = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $plugin_slug) . '-icon-' . bin2hex(random_bytes(8)) . '.' . $extension;
+        if (!move_uploaded_file($file['tmp_name'], $uploadDir . $filename)) {
+            return ['status' => false, 'message' => 'Settings were not saved. The icon could not be stored. Please try again.'];
+        }
+        return ['status' => true, 'custom_icon' => pp_get_site_url() . '/pp-content/uploads/gateway-assets/' . $filename];
+    }
+
     function pp_get_theme_setting($slug) {
         $conn = connectDatabase();
         global $db_prefix;
@@ -2288,18 +2315,24 @@ function deleteData($tableName, $condition) {
             $reason = 'Max. '.(floor($maxVal) == $maxVal ? number_format($maxVal, 0) : number_format($maxVal, 2)).' '.$payableCurrency;
         }
 
-        // A copy shows its original's icon.
+        // A copy can carry its own uploaded icon; otherwise it shows its original's icon.
+        $customIcon = trim((string) ($plugin_setting['custom_icon'] ?? ''));
         $iconSlug = pp_gateway_code_slug($plugin['plugin_slug']);
         $logoPath = __DIR__ . '/../pp-content/plugins/'.$plugin['plugin_dir'].'/'.$iconSlug.'/assets/icon.png';
-        if (!file_exists($logoPath)) {
+        if ($customIcon !== '' && preg_match('#^https?://#i', $customIcon)) {
+            $pluginLogo = $customIcon;
+        } elseif (file_exists($logoPath)) {
+            $pluginLogo = 'https://'.$_SERVER['HTTP_HOST'].'/pp-content/plugins/'.$plugin['plugin_dir'].'/'.$iconSlug.'/assets/icon.png'.pp_asset_version($logoPath);
+        } else {
             $isAvailable = false;
             $reason = 'Gateway icon is missing';
+            $pluginLogo = '';
         }
 
         return [
             'plugin_name' => $plugin_setting['display_name'] ?? $plugin['plugin_name'] ?? $plugin['plugin_slug'],
             'plugin_slug' => $plugin['plugin_slug'],
-            'plugin_logo' => 'https://'.$_SERVER['HTTP_HOST'].'/pp-content/plugins/'.$plugin['plugin_dir'].'/'.$iconSlug.'/assets/icon.png'.pp_asset_version($logoPath),
+            'plugin_logo' => $pluginLogo,
             'fixed_charge' => safeNumber($plugin_setting['fixed_charge'] ?? 0),
             'percent_charge' => safeNumber($plugin_setting['percent_charge'] ?? 0),
             'currency' => $payableCurrency ?: $gatewayCurrency,

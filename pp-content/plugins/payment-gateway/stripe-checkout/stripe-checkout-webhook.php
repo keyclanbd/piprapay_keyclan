@@ -110,7 +110,20 @@
             return ['code' => 200, 'body' => ['received' => true, 'status' => 'no-payment-intent']];
         }
 
-        $pluginInfo = pp_get_plugin_info($slug);
+        // Record under the gateway (or copy) that actually started this checkout, which
+        // the session carries in its metadata. Stripe delivers every event to every
+        // registered endpoint, so without this a copy's payment could be recorded under
+        // whichever copy's endpoint the event happened to reach. The URL $slug still
+        // chose the signing secret above, so the signature is already verified; this only
+        // decides the name and slug the payment is stored under. Falls back to $slug when
+        // the metadata is missing (an older session) or not one of this gateway's copies.
+        $recordSlug = $slug;
+        $metaSlug = (string) ($session->metadata->pp_gateway_slug ?? '');
+        if (preg_match('/^[a-z0-9-]{1,64}$/', $metaSlug) && pp_gateway_code_slug($metaSlug) === 'stripe-checkout') {
+            $recordSlug = $metaSlug;
+        }
+
+        $pluginInfo = pp_get_plugin_info($recordSlug);
         $paymentMethod = (string) ($pluginInfo['plugin_name'] ?? 'Stripe Checkout');
         // Checkout stores the address the customer actually typed on the hosted page.
         $payer = trim((string) ($session->customer_details->email ?? ''));
@@ -118,7 +131,7 @@
             $payer = 'Unknown';
         }
 
-        pp_set_transaction_byid($paymentId, $slug, $paymentMethod, $payer, $intentId, 'completed');
+        pp_set_transaction_byid($paymentId, $recordSlug, $paymentMethod, $payer, $intentId, 'completed');
 
         $after = pp_get_transation($paymentId);
         $status = (string) ($after['response'][0]['transaction_status'] ?? '');

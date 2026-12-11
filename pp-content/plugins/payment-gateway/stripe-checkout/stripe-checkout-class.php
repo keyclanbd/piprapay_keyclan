@@ -14,6 +14,13 @@ $plugin_meta = [
     'Requires PHP'      => ''
 ];
 
+// This gateway reads its settings through pp_current_gateway_slug(), so the admin can
+// make copies of it. Each copy is one Stripe method shown as its own checkout entry
+// (a "UPI" tile, a "Cards" tile...), all opening the same Stripe account.
+function stripe_checkout_supports_copies() {
+    return true;
+}
+
 // Load the admin UI rendering function
 function stripe_checkout_admin_page() {
     $viewFile = __DIR__ . '/views/admin-ui.php';

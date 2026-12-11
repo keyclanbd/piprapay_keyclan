@@ -2600,6 +2600,19 @@ $i_id = bin2hex(random_bytes(12));
                 if ($qrResult['qr_code'] !== '') {
                     $newData['qr_code'] = $qrResult['qr_code'];
                 }
+
+                // A copy can upload its own checkout icon (a "UPI" or "Bkash" logo). No new
+                // file keeps the icon saved before; the form never posts the stored URL.
+                $iconResult = pp_gateway_icon_after_save($plugin_slug, (string) ($currentSettings['custom_icon'] ?? ''), $_FILES['custom_icon'] ?? null);
+                if ($iconResult['status'] !== true) {
+                    header('Content-Type: application/json');
+                    echo json_encode(['status' => false, 'message' => $iconResult['message']]);
+                    exit();
+                }
+                unset($newData['custom_icon']);
+                if ($iconResult['custom_icon'] !== '') {
+                    $newData['custom_icon'] = $iconResult['custom_icon'];
+                }
                 unset($newData['_copy_of']);
                 if ($copyOf !== '') {
                     $newData['_copy_of'] = $copyOf;

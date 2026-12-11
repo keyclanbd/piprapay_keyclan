@@ -119,8 +119,10 @@ $logo_url = pp_get_site_url() . '/pp-content/plugins/' . ($plugin_info['plugin_d
                     <div class="text-secondary mt-2">Bangla QR payloads are BDT (EMV code 050).</div>
                   </div>
                   <div class="col-sm-6">
-                    <label class="col-sm-12 col-form-label form-label">Gateway icon</label>
-                    <div><img src="<?php echo htmlspecialchars($logo_url); ?>" alt="Gateway icon" style="height:44px;border-radius:8px"></div>
+                    <label for="custom_icon" class="col-sm-12 col-form-label form-label">Checkout icon</label>
+                    <input type="file" class="form-control" name="custom_icon" id="custom_icon" accept="image/png,image/jpeg,image/webp">
+                    <div class="text-secondary mt-2">PNG, JPG or WEBP, under 5MB. Leave empty to keep the current icon. Upload a brand logo (Bkash, Nagad...) to make this gateway its own checkout tile.</div>
+                    <div><img src="<?php echo htmlspecialchars(!empty($settings['custom_icon']) ? $settings['custom_icon'] : $logo_url); ?>" alt="Gateway icon" style="height:44px;border-radius:8px;margin-top:10px"></div>
                   </div>
                 </div>
             </div>

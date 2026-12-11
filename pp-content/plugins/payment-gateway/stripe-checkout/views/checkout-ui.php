@@ -4,7 +4,8 @@
     $transaction_details = pp_get_transation($payment_id);
     $setting = pp_get_settings();
 
-    $plugin_slug = 'stripe-checkout';
+    // A copy of this gateway runs this same code under its own slug and settings.
+    $plugin_slug = pp_current_gateway_slug('stripe-checkout');
     $plugin_info = pp_get_plugin_info($plugin_slug);
     $settings = pp_get_plugin_setting($plugin_slug);
 
@@ -32,12 +33,18 @@
         }
         $amount_in_minor = (int) round($transaction_amount * stripe_checkout_minor_units($payable_currency));
 
+        // One gateway (or copy) can be locked to a single Stripe method, so a "UPI" tile
+        // opens Checkout straight into UPI. Empty means "let Stripe decide": the field is
+        // left out so Checkout offers whatever the dashboard allows for this currency.
+        $configured_method = (string) ($settings['stripe_method'] ?? '');
+        $configured_method = preg_match('/^[a-z_]{1,32}$/', $configured_method) ? $configured_method : '';
+
         try {
-            $checkout_session = \Stripe\Checkout\Session::create([
-                // payment_method_types is left out on purpose: naming methods here replaces
-                // the dashboard settings, so ['card'] hid UPI, wallets and everything else
-                // the merchant enabled. Without it Checkout offers whatever the dashboard
-                // allows for this currency and customer.
+            $session_params = [
+                // When no method is configured, payment_method_types is left out on purpose:
+                // naming methods here replaces the dashboard settings, so ['card'] would hide
+                // UPI, wallets and everything else the merchant enabled. Without it Checkout
+                // offers whatever the dashboard allows for this currency and customer.
                 'line_items' => [[
                     'price_data' => [
                         'currency' => strtolower($payable_currency),
@@ -50,9 +57,17 @@
                 ]],
                 'mode' => 'payment',
                 'client_reference_id' => $payment_id,
+                // Which gateway (or copy) started this, so the webhook records the payment
+                // under the right tile even when its event reaches another copy's endpoint.
+                'metadata' => ['pp_gateway_slug' => $plugin_slug],
                 'success_url' => getCurrentUrl() . $separator . "status=success&session_id={CHECKOUT_SESSION_ID}",
                 'cancel_url' => getCurrentUrl() . $separator . "status=cancel",
-            ]);
+            ];
+            if ($configured_method !== '') {
+                $session_params['payment_method_types'] = [$configured_method];
+            }
+
+            $checkout_session = \Stripe\Checkout\Session::create($session_params);
             $stripe_checkout_url = (string) ($checkout_session->url ?? '');
         } catch (\Stripe\Exception\ApiErrorException $e) {
             // A currency Stripe cannot charge, a wrong key or an outage ends up here.
