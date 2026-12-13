@@ -39,6 +39,12 @@
         $configured_method = (string) ($settings['stripe_method'] ?? '');
         $configured_method = preg_match('/^[a-z_]{1,32}$/', $configured_method) ? $configured_method : '';
 
+        // Pre-fill the email Stripe always asks for, using the one the merchant sent with
+        // the charge. That field can hold a mobile number instead, which Stripe would
+        // reject, so only a valid email is passed; otherwise the customer types it.
+        $customer_email = trim((string) ($transaction_details['response'][0]['c_email_mobile'] ?? ''));
+        $customer_email = filter_var($customer_email, FILTER_VALIDATE_EMAIL) ? $customer_email : '';
+
         try {
             $session_params = [
                 // When no method is configured, payment_method_types is left out on purpose:
@@ -65,6 +71,9 @@
             ];
             if ($configured_method !== '') {
                 $session_params['payment_method_types'] = [$configured_method];
+            }
+            if ($customer_email !== '') {
+                $session_params['customer_email'] = $customer_email;
             }
 
             $checkout_session = \Stripe\Checkout\Session::create($session_params);
