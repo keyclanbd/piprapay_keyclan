@@ -177,9 +177,14 @@
                 // customer_email only echoes what the merchant sent, and we send none.
                 $payerAccount = $charge->billing_details->email ?? ($session->customer_details->email ?? 'Unknown');
 
+                // Record the method Stripe actually charged (card brand, UPI, PayPal...),
+                // so the transaction shows it rather than just the gateway name.
+                $method_label = $charge ? stripe_checkout_method_label($charge->payment_method_details ?? null) : '';
+                $method_name = stripe_checkout_method_name($plugin_info['plugin_name'] ?? 'Stripe Checkout', $method_label);
+
                 $check_transactionid = pp_check_transaction_exits($trxID);
                 if (($check_transactionid['status'] ?? false) == false) {
-                    pp_set_transaction_byid($payment_id, $plugin_slug, $plugin_info['plugin_name'], $payerAccount, $trxID, 'completed');
+                    pp_set_transaction_byid($payment_id, $plugin_slug, $method_name, $payerAccount, $trxID, 'completed');
                 }
 
                 // Recorded by this call or by the webhook a moment earlier: either way the

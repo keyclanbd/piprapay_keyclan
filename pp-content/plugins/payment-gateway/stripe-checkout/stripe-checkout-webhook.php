@@ -4,6 +4,9 @@
     }
 
     require_once __DIR__ . '/vendor-stripe/autoload.php';
+    // For stripe_checkout_method_label() / stripe_checkout_method_name(); the webhook
+    // endpoint loads only this file, so pull in the gateway's shared helpers.
+    require_once __DIR__ . '/stripe-checkout-class.php';
 
     // Stripe calls this for every Checkout payment, signed with the endpoint's signing
     // secret. The browser return in checkout-ui.php records a payment the customer watched
@@ -125,6 +128,27 @@
 
         $pluginInfo = pp_get_plugin_info($recordSlug);
         $paymentMethod = (string) ($pluginInfo['plugin_name'] ?? 'Stripe Checkout');
+
+        // Append the method Stripe actually charged (card brand, UPI, PayPal...). This
+        // needs the secret key to expand the charge, which the rest of this endpoint
+        // avoids - so it is best-effort: on any failure the gateway name is recorded
+        // alone rather than letting the payment go unrecorded.
+        $recordSettings = pp_get_plugin_setting($recordSlug, false);
+        $secretKey = is_array($recordSettings) ? trim((string) ($recordSettings['stripe_secret_key'] ?? '')) : '';
+        if ($secretKey !== '') {
+            try {
+                \Stripe\Stripe::setApiKey($secretKey);
+                $intent = \Stripe\PaymentIntent::retrieve(['id' => $intentId, 'expand' => ['latest_charge']]);
+                // charges->data[0] is what the browser-return path reads; latest_charge
+                // covers API versions where charges is not returned without expanding.
+                $charge = $intent->charges->data[0] ?? ($intent->latest_charge ?? null);
+                if (is_object($charge)) {
+                    $paymentMethod = stripe_checkout_method_name($paymentMethod, stripe_checkout_method_label($charge->payment_method_details ?? null));
+                }
+            } catch (\Throwable $e) {
+                error_log('Stripe method lookup failed: ' . $e->getMessage());
+            }
+        }
         // Checkout stores the address the customer actually typed on the hosted page.
         $payer = trim((string) ($session->customer_details->email ?? ''));
         if ($payer === '') {
