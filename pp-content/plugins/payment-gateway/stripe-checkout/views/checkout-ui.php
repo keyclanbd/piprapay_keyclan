@@ -67,7 +67,11 @@
                 // under the right tile even when its event reaches another copy's endpoint.
                 'metadata' => ['pp_gateway_slug' => $plugin_slug],
                 'success_url' => getCurrentUrl() . $separator . "status=success&session_id={CHECKOUT_SESSION_ID}",
-                'cancel_url' => getCurrentUrl() . $separator . "status=cancel",
+                // Back out of Stripe lands the customer straight on the PipraPay payment
+                // page, with every method shown, so someone who opened Card but wants
+                // another method just picks it - no interim "cancelled" card to click
+                // through. Falls back to this URL's cancel card if the link is unavailable.
+                'cancel_url' => (pp_get_paymentlink($payment_id) ?: getCurrentUrl() . $separator . "status=cancel"),
             ];
             if ($configured_method !== '') {
                 $session_params['payment_method_types'] = [$configured_method];
