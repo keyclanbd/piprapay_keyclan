@@ -1189,8 +1189,13 @@
                 });
             }
 
-            const defaultContent = document.getElementById('mobile-banking') || contents[0];
-            const defaultMethod = defaultContent ? defaultContent.querySelector('.method-card[data-available="true"]') : document.querySelector('.method-card[data-available="true"]');
+            const activeCategory = document.querySelector('.category-card.active');
+            const defaultContent = activeCategory
+                ? document.getElementById(activeCategory.getAttribute('data-tab'))
+                : contents[0];
+            const defaultMethod = defaultContent
+                ? defaultContent.querySelector('.method-card[data-available="true"]')
+                : document.querySelector('.method-card[data-available="true"]');
             if (defaultMethod) {
                 defaultMethod.classList.add('selected');
             }
@@ -1207,7 +1212,15 @@
                     if (payButton) payButton.disabled = true;
                     resetSummary();
                     const content = document.getElementById(this.getAttribute('data-tab'));
-                    if (content) content.classList.add('active');
+                    if (content) {
+                        content.classList.add('active');
+                        const firstAvailable = content.querySelector('.method-card[data-available="true"]');
+                        if (firstAvailable) {
+                            firstAvailable.classList.add('selected');
+                            if (payButton) payButton.disabled = false;
+                            updateSummary(firstAvailable);
+                        }
+                    }
                 });
             });
             document.querySelectorAll('.method-card').forEach(card => {
