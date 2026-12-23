@@ -123,12 +123,16 @@
                             $.ajax({
                                 url: '',
                                 type: 'POST',
-                                data: { action: action, plugin_slug: copy.slug },
+                                data: {
+                                    action: action,
+                                    plugin_slug: copy.slug,
+                                    csrf_token: window.PP_CSRF_TOKEN || $('meta[name="csrf-token"]').attr('content') || ''
+                                },
                                 dataType: 'json',
                                 success: function (response) {
                                     button.disabled = false;
                                     button.innerHTML = original;
-                                    if (response.status) {
+                                    if (response.status === true || response.status === 'true') {
                                         done(response);
                                     } else {
                                         box.attr('class', 'alert alert-danger mb-3').text(response.message || 'Something went wrong.');
