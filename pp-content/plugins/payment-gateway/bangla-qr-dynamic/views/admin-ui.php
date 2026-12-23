@@ -266,6 +266,17 @@ $logo_url = pp_get_site_url() . '/pp-content/plugins/' . ($plugin_info['plugin_d
             </div>
           </div>
 
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title h4">Checkout note</h2>
+            </div>
+            <div class="card-body">
+              <label for="mobile_instructions" class="col-sm-12 col-form-label form-label">Customer instructions (optional)</label>
+              <textarea class="form-control" name="mobile_instructions" id="mobile_instructions" rows="3" maxlength="500" placeholder="Using this phone? Download the QR, then choose the saved image in your banking app."><?php echo htmlspecialchars((string) ($settings['mobile_instructions'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></textarea>
+              <div class="text-secondary mt-2">Shown below the QR expiry timer. Leave empty to hide the note.</div>
+            </div>
+          </div>
+
           <div id="bqdResponse"></div>
 
           <button type="submit" class="btn btn-primary btn-primary-add" style="max-width: 150px;">Save Settings</button>

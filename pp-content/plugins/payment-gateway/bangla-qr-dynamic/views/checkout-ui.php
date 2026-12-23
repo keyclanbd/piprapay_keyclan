@@ -9,6 +9,7 @@ $plugin_slug = pp_current_gateway_slug(BQR_DYNAMIC_SLUG);
 $plugin_info = pp_get_plugin_info($plugin_slug);
 $settings = pp_get_plugin_setting($plugin_slug);
 $settings = is_array($settings) ? $settings : array();
+$mobile_instructions = trim((string) ($settings['mobile_instructions'] ?? ''));
 $transaction_details = pp_get_transation($payment_id);
 $setting = pp_get_settings();
 
@@ -227,6 +228,8 @@ body{margin:0;background:#FAFAFC;color:var(--ink);font-family:Inter,sans-serif}
 .qr-timer.low{color:#9B1C2B;background:#FFF4F5}
 .qr-status{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:16px}
 .qr-status .qr-timer{margin-top:0}
+.qr-note{display:flex;align-items:flex-start;gap:10px;width:min(100%,590px);padding:12px 14px;border:1px solid #D8EEE1;border-radius:12px;background:#EEF8F2;color:#265D45;font:500 14px/1.45 Inter,sans-serif;text-align:left}
+.qr-note i{flex:0 0 auto;margin-top:2px;color:var(--green)}
 .qr-status-label{display:inline-flex;align-items:center;gap:12px;font:700 18px Inter,sans-serif;color:var(--ink);letter-spacing:-.3px}
 .ring{width:22px;height:22px;border-radius:50%;border:3px solid transparent;border-top-color:var(--green);border-right-color:var(--green);animation:bqd-spin .9s linear infinite}
 @keyframes bqd-spin{to{transform:rotate(360deg)}}
@@ -257,7 +260,6 @@ body{margin:0;background:#FAFAFC;color:var(--ink);font-family:Inter,sans-serif}
     <div class="scan">
       <?php if ($qr_src !== ''): ?>
         <div id="bqd-scan-title">
-          <h2>Pay with Bangla QR</h2>
           <div class="steps"><span>Open App</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i><span>Scan QR</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i><span>Confirm</span></div>
         </div>
         <div class="qr-frame" id="bqd-qr-wrap">
@@ -269,6 +271,9 @@ body{margin:0;background:#FAFAFC;color:var(--ink);font-family:Inter,sans-serif}
         <?php if ($amount_locked): ?>
           <div class="qr-status" id="bqd-status-row">
             <span class="qr-timer" id="bqd-timer"><i class="fa-regular fa-clock" aria-hidden="true"></i> <span>QR expires in</span> <span id="bqd-timer-text">--:--</span></span>
+            <?php if ($mobile_instructions !== ''): ?>
+              <div class="qr-note" role="note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span><?php echo nl2br(htmlspecialchars($mobile_instructions, ENT_QUOTES, 'UTF-8')); ?></span></div>
+            <?php endif; ?>
             <span class="qr-status-label" id="bqd-status-label" aria-live="polite"><span id="bqd-status-text">Waiting for payment confirmation</span> <span class="ring" aria-hidden="true"></span><i class="fa-solid fa-circle-check done" aria-hidden="true"></i></span>
           </div>
           <div class="qr-expired" id="bqd-expired" style="display:none">
