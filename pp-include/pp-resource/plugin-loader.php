@@ -145,7 +145,10 @@
                         $('#ppGatewayDuplicate').on('click', function () {
                             send('gateway_copy-create', this, function (response) {
                                 // A full load, so the new copy also appears in the menu.
-                                location.href = '/admin/plugin-loader?page=payment-gateway--' + encodeURIComponent(response.slug);
+                                // Keep the current admin path. A root-relative /admin URL
+                                // drops installations hosted below a base path and can
+                                // reopen the loader without its page parameter.
+                                location.href = window.location.pathname + '?page=payment-gateway--' + encodeURIComponent(response.slug);
                             });
                         });
 
@@ -154,7 +157,7 @@
                                 return;
                             }
                             send('gateway_copy-delete', this, function () {
-                                location.href = '/admin/plugin-loader?page=payment-gateway--' + encodeURIComponent(copy.original);
+                                location.href = window.location.pathname + '?page=payment-gateway--' + encodeURIComponent(copy.original);
                             });
                         });
                     })();
