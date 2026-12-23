@@ -648,10 +648,10 @@
         }
 
         .method-card img {
-            max-width: 100%;
-            max-height: 24px;
+            max-width: min(100%, 110px);
+            max-height: 32px;
             width: auto;
-            height: 24px;
+            height: 32px;
             object-fit: contain;
             flex-shrink: 0;
         }
