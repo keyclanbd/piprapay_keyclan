@@ -520,27 +520,6 @@
 
             </li>
 
-            <li class="navbar-vertical-footer-list-item">
-              <div class="dropdown dropup">
-                <button type="button" class="btn btn-ghost-secondary btn-icon rounded-circle" id="otherLinksDropdown" data-bs-toggle="dropdown" aria-expanded="false" data-bs-dropdown-animation>
-                  <i class="bi-info-circle"></i>
-                </button>
-
-                <div class="dropdown-menu navbar-dropdown-menu-borderless" aria-labelledby="otherLinksDropdown">
-                  <span class="dropdown-header">Help</span>
-                  <a class="dropdown-item" href="https://www.youtube.com/@piprapay" target="blank">
-                    <i class="bi-journals dropdown-item-icon"></i>
-                    <span class="text-truncate" title="Resources &amp; tutorials">Resources &amp; tutorials</span>
-                  </a>
-                  <div class="dropdown-divider"></div>
-                  <span class="dropdown-header">Contacts</span>
-                  <a class="dropdown-item" href="https://www.facebook.com/piprapay" target="blank">
-                    <i class="bi-chat-left-dots dropdown-item-icon"></i>
-                    <span class="text-truncate" title="Contact support">Contact support</span>
-                  </a>
-                </div>
-              </div>
-            </li>
 
             <li class="navbar-vertical-footer-list-item">
               <div class="dropdown dropup">
@@ -572,20 +551,7 @@
     <div class="footer">
       <div class="row justify-content-between align-items-center">
         <div class="col">
-          <p class="fs-6 mb-0">&copy; PipraPay. <span class="d-none d-sm-inline-block">2025 QubePlug Bangladesh. <strong><?php echo $global_version['version'];?></strong></span></p>
-        </div>
-        <div class="col-auto">
-          <div class="d-flex justify-content-end">
-            <ul class="list-inline list-separator">
-              <li class="list-inline-item">
-                <a class="list-separator-link" href="https://piprapay.com/#faq">FAQ</a>
-              </li>
-
-              <li class="list-inline-item">
-                <a class="list-separator-link" href="https://piprapay.com/">Visit</a>
-              </li>
-            </ul>
-          </div>
+          <p class="fs-6 mb-0"></p>
         </div>
       </div>
     </div>

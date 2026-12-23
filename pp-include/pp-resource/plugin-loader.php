@@ -42,15 +42,22 @@
             exit("Missing plugin page.");
         }
         
-        list($mainFolder, $pluginFolder) = explode('--', $page);
+        list($mainFolder, $pluginFolder) = array_pad(explode('--', $page, 2), 2, '');
         if (!preg_match('/^[a-zA-Z0-9-_]+$/', $mainFolder) || !preg_match('/^[a-zA-Z0-9-_]+$/', $pluginFolder)) {
             exit("Invalid plugin path.");
         }
-        
+
         $response_plugin = json_decode(getData($db_prefix.'plugins', 'WHERE plugin_slug="'.$pluginFolder.'" AND status="active"'), true);
-        if($response_plugin['status'] == true){
-            
-        }else{
+        if($response_plugin['status'] != true){
+            // No active row for this slug. If the folder and its class file exist, the
+            // plugin is installed but not activated (common after a plugin is renamed and
+            // the old database row keeps the previous slug). Point the admin at the
+            // Installed Plugin page instead of the cryptic "Invalid plugin path".
+            $folderClassFile = __DIR__ . "/../../pp-content/plugins/{$mainFolder}/{$pluginFolder}/{$pluginFolder}-class.php";
+            if (file_exists($folderClassFile)) {
+                $label = $mainFolder === 'payment-gateway' ? 'gateway' : 'plugin';
+                exit('<div class="alert alert-warning m-4 mb-0">This '.$label.' is installed but not activated. Open <strong>Settings &gt; Installed Plugin</strong>, activate it, then open this page again.</div>');
+            }
             exit("Invalid plugin path.");
         }
         
