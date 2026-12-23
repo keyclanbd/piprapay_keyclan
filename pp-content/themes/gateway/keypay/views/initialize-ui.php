@@ -830,7 +830,9 @@
             .top-actions .mobile-timer {
                 display: inline-flex;
                 align-items: center;
+                align-self: center;
                 margin: 0;
+                line-height: 1;
             }
             .right-head .panel-timer { display: none; }
             .left-panel > .section { display: none; }
