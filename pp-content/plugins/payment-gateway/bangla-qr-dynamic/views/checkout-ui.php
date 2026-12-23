@@ -212,7 +212,7 @@ body{margin:0;background:#FAFAFC;color:var(--ink);font-family:Inter,sans-serif}
 .input:focus{outline:2px solid rgba(0,106,78,.25);border-color:var(--green)}
 .btn-pay{width:100%;margin-top:12px;padding:14px;border:0;border-radius:14px;background:var(--green);color:#fff;font:700 15px Inter,sans-serif;cursor:pointer}
 .btn-pay:disabled{opacity:.7;cursor:default}
-.upload-box{display:flex;align-items:center;gap:12px;justify-content:space-between;border:1px dashed #C9CDD4;border-radius:14px;padding:14px;cursor:pointer;background:#FCFCFD}
+.field label.upload-box{display:flex;align-items:center;gap:12px;justify-content:space-between;border:1px dashed #C9CDD4;border-radius:14px;padding:14px;cursor:pointer;background:#FCFCFD}
 .upload-box.has-file{border-color:var(--green);background:#F3FBF8}
 .upload-copy{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
 .upload-icon{width:34px;height:34px;border-radius:50%;background:#EAF6F1;color:var(--green);display:flex;align-items:center;justify-content:center}
