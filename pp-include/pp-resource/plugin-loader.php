@@ -144,11 +144,23 @@
 
                         $('#ppGatewayDuplicate').on('click', function () {
                             send('gateway_copy-create', this, function (response) {
+                                var newSlug = typeof response.slug === 'string' ? response.slug : '';
+                                if (!/^[a-z0-9-]{1,64}$/.test(newSlug)) {
+                                    // Older deployed copy handlers may confirm creation
+                                    // without returning the new slug. Never navigate to
+                                    // page=...--undefined; refresh so the new row appears
+                                    // in the gateway menu instead.
+                                    box.attr('class', 'alert alert-warning mb-3').text('The copy was created, but the server did not return its gateway slug. Refreshing the page so it appears in the menu.');
+                                    window.setTimeout(function () {
+                                        window.location.reload();
+                                    }, 800);
+                                    return;
+                                }
                                 // A full load, so the new copy also appears in the menu.
                                 // Keep the current admin path. A root-relative /admin URL
                                 // drops installations hosted below a base path and can
                                 // reopen the loader without its page parameter.
-                                location.href = window.location.pathname + '?page=payment-gateway--' + encodeURIComponent(response.slug);
+                                location.href = window.location.pathname + '?page=payment-gateway--' + encodeURIComponent(newSlug);
                             });
                         });
 
