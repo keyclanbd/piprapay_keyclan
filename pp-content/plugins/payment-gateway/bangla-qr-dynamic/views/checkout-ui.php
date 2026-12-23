@@ -179,7 +179,7 @@ body{margin:0;background:#FAFAFC;color:var(--ink);font-family:Inter,sans-serif}
 .scan h2{font-size:22px;font-weight:700;margin:0 0 10px;letter-spacing:-.3px}
 .steps{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin:0 0 20px;font-size:15px;color:var(--muted)}
 .steps i{font-size:13px;color:var(--ink)}
-.qr-frame{position:relative;width:272px;height:272px;margin:0 auto;padding:6px}
+.qr-frame{position:relative;width:272px;height:272px;margin:0 auto 34px;padding:6px}
 /* Four corner brackets, the same frame the manual gateway draws. */
 .qr-frame:before{content:'';position:absolute;z-index:2;inset:0;pointer-events:none;background:linear-gradient(var(--green),var(--green)) top left/18px 3px no-repeat,linear-gradient(var(--green),var(--green)) top left/3px 18px no-repeat,linear-gradient(var(--green),var(--green)) top right/18px 3px no-repeat,linear-gradient(var(--green),var(--green)) top right/3px 18px no-repeat,linear-gradient(var(--green),var(--green)) bottom left/18px 3px no-repeat,linear-gradient(var(--green),var(--green)) bottom left/3px 18px no-repeat,linear-gradient(var(--green),var(--green)) bottom right/18px 3px no-repeat,linear-gradient(var(--green),var(--green)) bottom right/3px 18px no-repeat}
 .qr{position:relative;z-index:1;display:block;width:260px;height:260px;max-width:100%;margin:auto;padding:0;border:0;border-radius:0;box-shadow:none;background:#fff}
@@ -200,7 +200,7 @@ body{margin:0;background:#FAFAFC;color:var(--ink);font-family:Inter,sans-serif}
 .qr-status.verified .ring{display:none}
 .qr-status.verified .done{display:inline}
 .qr-status.verified .qr-timer{display:none}
-.qr-dl{position:absolute;z-index:3;right:-14px;bottom:-14px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--green);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(26,26,26,.12)}
+.qr-dl{position:absolute;z-index:3;right:-36px;bottom:-36px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--green);cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(26,26,26,.12)}
 .alert{background:#FFF4F5;color:#9B1C2B;border:1px solid #FFD5DA;border-radius:12px;padding:12px 14px;font-size:14px;font-weight:600;margin:14px 0 0}
 .verify-tabs{display:flex;gap:8px;margin:26px 0 16px;background:#F6F7F9;padding:5px;border-radius:14px}
 .verify-tab{flex:1;border:0;background:transparent;padding:10px;border-radius:10px;font:600 13px Inter,sans-serif;color:var(--muted);cursor:pointer}
@@ -268,8 +268,8 @@ body{margin:0;background:#FAFAFC;color:var(--ink);font-family:Inter,sans-serif}
         </div>
         <?php if ($amount_locked): ?>
           <div class="qr-status" id="bqd-status-row">
-            <span class="qr-timer" id="bqd-timer"><i class="fa-regular fa-clock"></i> <span id="bqd-timer-text">--:--</span></span>
-            <span class="qr-status-label" id="bqd-status-label" aria-live="polite"><span id="bqd-status-text">Payment Status</span> <span class="ring" aria-hidden="true"></span><i class="fa-solid fa-circle-check done" aria-hidden="true"></i></span>
+            <span class="qr-timer" id="bqd-timer"><i class="fa-regular fa-clock" aria-hidden="true"></i> <span>QR expires in</span> <span id="bqd-timer-text">--:--</span></span>
+            <span class="qr-status-label" id="bqd-status-label" aria-live="polite"><span id="bqd-status-text">Waiting for payment confirmation</span> <span class="ring" aria-hidden="true"></span><i class="fa-solid fa-circle-check done" aria-hidden="true"></i></span>
           </div>
           <div class="qr-expired" id="bqd-expired" style="display:none">
             <strong>This QR has expired.</strong>
