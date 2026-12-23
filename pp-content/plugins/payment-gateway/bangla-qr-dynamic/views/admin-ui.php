@@ -292,18 +292,22 @@ $logo_url = pp_get_site_url() . '/pp-content/plugins/' . ($plugin_info['plugin_d
 
             var button = document.querySelector('.btn-primary-add');
             var original = button.innerHTML;
+            var csrfToken = window.PP_CSRF_TOKEN || $('meta[name="csrf-token"]').attr('content') || '';
+            var formData = new FormData(this);
+            formData.set('csrf_token', csrfToken);
             button.innerHTML = '<div class="spinner-border text-light spinner-border-sm" role="status"><span class="visually-hidden">Loading...</span></div>';
 
             $.ajax({
                 url: $(this).attr('action'),
                 type: 'POST',
-                data: new FormData(this),
+                headers: { 'X-CSRF-Token': csrfToken },
+                data: formData,
                 processData: false,
                 contentType: false,
                 dataType: 'json',
                 success: function(response) {
                     button.innerHTML = original;
-                    if (response.status) {
+                    if (response.status === true || response.status === 'true') {
                         $('#bqdResponse').removeClass('alert-danger').addClass('alert alert-success mb-3').html(response.message);
                     } else {
                         $('#bqdResponse').removeClass('alert-success').addClass('alert alert-danger mb-3').html(response.message);
