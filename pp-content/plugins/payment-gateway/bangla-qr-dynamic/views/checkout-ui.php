@@ -227,7 +227,7 @@ body{margin:0;background:#FAFAFC;color:var(--ink);font-family:Inter,sans-serif}
 .qr-timer.low{color:#9B1C2B;background:#FFF4F5}
 .qr-status{display:flex;flex-direction:column;align-items:center;gap:14px;margin-top:16px}
 .qr-status .qr-timer{margin-top:0}
-.qr-status-label{display:inline-flex;align-items:center;gap:12px;font:700 24px Inter,sans-serif;color:var(--ink);letter-spacing:-.3px}
+.qr-status-label{display:inline-flex;align-items:center;gap:12px;font:700 18px Inter,sans-serif;color:var(--ink);letter-spacing:-.3px}
 .ring{width:22px;height:22px;border-radius:50%;border:3px solid transparent;border-top-color:var(--green);border-right-color:var(--green);animation:bqd-spin .9s linear infinite}
 @keyframes bqd-spin{to{transform:rotate(360deg)}}
 .other-method{text-align:center;font-size:14px;color:var(--ink);margin:18px 0 0}
@@ -237,7 +237,7 @@ body{margin:0;background:#FAFAFC;color:var(--ink);font-family:Inter,sans-serif}
 .qr-expired[hidden]{display:none}
 .qr-expired strong{font-size:15px}
 .qr-expired .btn-pay{background:#9B1C2B;margin-top:2px}
-@media(max-width:520px){.qr-frame{width:232px;height:232px}.qr{width:220px;height:220px}.qr-logo{width:44px}.steps{font-size:13px;gap:8px}.qr-status-label{font-size:20px}.qr-frame:before{background:linear-gradient(var(--green),var(--green)) top left/15px 3px no-repeat,linear-gradient(var(--green),var(--green)) top left/3px 15px no-repeat,linear-gradient(var(--green),var(--green)) top right/15px 3px no-repeat,linear-gradient(var(--green),var(--green)) top right/3px 15px no-repeat,linear-gradient(var(--green),var(--green)) bottom left/15px 3px no-repeat,linear-gradient(var(--green),var(--green)) bottom left/3px 15px no-repeat,linear-gradient(var(--green),var(--green)) bottom right/15px 3px no-repeat,linear-gradient(var(--green),var(--green)) bottom right/3px 15px no-repeat}.main{padding:22px}}
+@media(max-width:520px){.qr-frame{width:232px;height:232px}.qr{width:220px;height:220px}.qr-logo{width:44px}.steps{font-size:13px;gap:8px}.qr-status-label{font-size:18px}.qr-frame:before{background:linear-gradient(var(--green),var(--green)) top left/15px 3px no-repeat,linear-gradient(var(--green),var(--green)) top left/3px 15px no-repeat,linear-gradient(var(--green),var(--green)) top right/15px 3px no-repeat,linear-gradient(var(--green),var(--green)) top right/3px 15px no-repeat,linear-gradient(var(--green),var(--green)) bottom left/15px 3px no-repeat,linear-gradient(var(--green),var(--green)) bottom left/3px 15px no-repeat,linear-gradient(var(--green),var(--green)) bottom right/15px 3px no-repeat,linear-gradient(var(--green),var(--green)) bottom right/3px 15px no-repeat}.main{padding:22px}}
 </style>
 </head>
 <body>
