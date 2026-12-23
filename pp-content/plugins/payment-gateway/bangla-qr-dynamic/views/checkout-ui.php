@@ -271,10 +271,10 @@ body{margin:0;background:#FAFAFC;color:var(--ink);font-family:Inter,sans-serif}
         <?php if ($amount_locked): ?>
           <div class="qr-status" id="bqd-status-row">
             <span class="qr-timer" id="bqd-timer"><i class="fa-regular fa-clock" aria-hidden="true"></i> <span>QR expires in</span> <span id="bqd-timer-text">--:--</span></span>
+            <span class="qr-status-label" id="bqd-status-label" aria-live="polite"><span id="bqd-status-text">Waiting for payment confirmation</span> <span class="ring" aria-hidden="true"></span><i class="fa-solid fa-circle-check done" aria-hidden="true"></i></span>
             <?php if ($mobile_instructions !== ''): ?>
               <div class="qr-note" role="note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span><?php echo nl2br(htmlspecialchars($mobile_instructions, ENT_QUOTES, 'UTF-8')); ?></span></div>
             <?php endif; ?>
-            <span class="qr-status-label" id="bqd-status-label" aria-live="polite"><span id="bqd-status-text">Waiting for payment confirmation</span> <span class="ring" aria-hidden="true"></span><i class="fa-solid fa-circle-check done" aria-hidden="true"></i></span>
           </div>
           <div class="qr-expired" id="bqd-expired" style="display:none">
             <strong>This QR has expired.</strong>
