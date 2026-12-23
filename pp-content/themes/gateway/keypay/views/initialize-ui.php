@@ -841,8 +841,8 @@
             .left-panel > .divider,
             .left-panel > .total-row { display: none; }
             .category-row { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
-            .category-card { min-height: 66px; font-size: 11px; padding: 8px 3px; gap: 6px; }
-            .category-card span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .category-card { min-height: 66px; font-size: 11px; padding: 8px 3px; gap: 6px; white-space: normal; }
+            .category-card span { max-width: 100%; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
             .category-card i { font-size: 20px; }
             .methods-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
             .method-card { min-height: 82px; height: 100%; padding: 6px 5px; gap: 3px; }
